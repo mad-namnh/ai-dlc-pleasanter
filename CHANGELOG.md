@@ -7,7 +7,12 @@ Each entry: what changes for a project, and what a project must do after `pls sk
 
 ## Unreleased
 
-Nothing yet.
+- **Recorded decisions ask the person:** the project's pre hook now asks before `pls gate`, `profile set`,
+  `review`, `jobs-verified`, `refs --keep/--ref` and any command with `--quote`, and denies them when permissions are
+  bypassed.
+- **Hooks are checked:** `pls status` and `pls skills check` warn when the hooks are missing or outdated (and when
+  `CLAUDE.md` or the launcher is missing); `pls skills sync` installs the hooks; `pls hook check` runs the installed
+  hook once. After upgrading: `pls skills sync`, then `pls hook check`, and commit `.claude/settings.json`.
 
 ## v0.3.1 — 2026-11-20
 

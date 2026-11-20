@@ -189,12 +189,58 @@ def install(settings_file: Path) -> list[str]:
     the events written (and "model" when the model was set). Entries of other hooks
     are kept as they are; this module's own entries (a command that runs `pls.py" hook`) are replaced by the current
     ones when they differ, so a later change of the hook command reaches projects that already have hooks."""
+    data = _read(settings_file)
+    added = _merge(settings_file, data)
+    if added:                                        # nothing to add: the person's file is left as it is
+        settings_file.parent.mkdir(parents=True, exist_ok=True)
+        settings_file.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return added
+
+
+def _read(settings_file: Path) -> dict:
     try:
         data = json.loads(settings_file.read_text(encoding="utf-8-sig")) if settings_file.exists() else {}
     except ValueError as ex:
-        raise ValueError(f"{settings_file}: not readable JSON ({ex}) — fix it, then run pls hook install again")
+        raise ValueError(f"{settings_file}: not readable JSON ({ex}) — the person fixes it, then runs pls hook install")
+    except OSError as ex:                            # a folder in its place, no permission: said, never a crash
+        raise ValueError(f"{settings_file}: cannot be read ({ex.strerror or ex}) — the person fixes it, then runs pls hook install")
     if not isinstance(data, dict) or not isinstance(data.get("hooks", {}), dict):
         raise ValueError(f"{settings_file}: not a JSON object with an object `hooks` — fix it, then run pls hook install")
+    return data
+
+
+def problems(settings_file: Path) -> list[str]:
+    """Why this project's hooks would not run as the framework ships them (missing, outdated, unreadable), each line
+    with what to do; [] when `pls hook install` would change nothing. Read only: the hooks fail open (a missing or old
+    hook allows silently), so `pls status` and `pls skills check` say it instead (readiness review F-03)."""
+    rel = ".claude/settings.json"
+    if not settings_file.exists():
+        return [f"{rel}: no Claude Code hooks in this project — guardrails (protected paths, --yes, recorded decisions) "
+                "are off: the person runs `pls hook install` and commits the file"]
+    try:
+        data = _read(settings_file)
+        stale = _merge(settings_file, data)
+    except ValueError as ex:
+        return [str(ex)]
+    found = [] if not stale else [f"{rel}: hooks missing or older than this framework ({', '.join(stale)}) — the "
+                                  "person runs `pls hook install` and commits the file"]
+    # `disableAllHooks` switches every hook off (key named in the Claude Code settings documentation; whether a
+    # managed policy can do the same is not checked here); the local file is the person's own and stays uncommitted
+    for name in ("settings.json", "settings.local.json"):
+        f = settings_file.parent / name
+        try:
+            other = data if name == settings_file.name else (json.loads(f.read_text(encoding="utf-8-sig"))
+                                                              if f.is_file() else {})
+        except (OSError, ValueError):
+            continue                                 # the local file is not this check's to judge
+        if isinstance(other, dict) and other.get("disableAllHooks") is True:
+            found.append(f".claude/{name}: disableAllHooks is true — every hook of this project is off; the person "
+                         "removes the key")
+    return found
+
+
+def _merge(settings_file: Path, data: dict) -> list[str]:
+    """Bring `data` (a settings object) to this module's hooks and the project model, in place; the events changed."""
     hooks = data.setdefault("hooks", {})
     added = []
     for event, groups in SETTINGS.items():
@@ -220,7 +266,56 @@ def install(settings_file: Path) -> list[str]:
     if not (isinstance(m, str) and m.strip()):        # the project's model; a value the person set is kept (ADR-0031)
         data["model"] = DEFAULT_MODEL
         added.append("model")
-    if added:                                        # nothing to add: the person's file is left as it is
-        settings_file.parent.mkdir(parents=True, exist_ok=True)
-        settings_file.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     return added
+
+
+def _bash() -> str | None:
+    """The shell Claude Code runs hook commands in: Git Bash on Windows (System32\bash.exe is WSL, not it)."""
+    import os
+    import shutil
+    if os.name == "nt":
+        git = shutil.which("git")                    # Git for Windows, also a per-user install: <Git>\cmd\git.exe
+        up = Path(git).resolve().parents if git else []          # <Git>/cmd/git.exe or <Git>/ucrt64/bin/git.exe
+        near_git = [str(up[i] / "bin" / "bash.exe") for i in (1, 2) if len(up) > i]
+        for c in (os.environ.get("CLAUDE_CODE_GIT_BASH_PATH"), r"C:\Program Files\Git\bin\bash.exe", *near_git):
+            if c and Path(c).is_file():
+                return c
+        w = shutil.which("bash")                     # System32 and WindowsApps hold the WSL launcher, not Git Bash
+        return w if w and not any(x in w.casefold() for x in ("system32", "windowsapps")) else None
+    return shutil.which("bash")
+
+
+def self_test(root: Path, run=None) -> list[str]:
+    """Run the installed pre hook the way Claude Code does (bash, the project folder in CLAUDE_PROJECT_DIR) on an edit of
+    a gate record, and check that it answers deny. A hook that cannot start (bash or python not found, the launcher
+    missing) fails open in a session, so this is how a person sees it; returns the problems, [] when it works."""
+    import os
+    import subprocess
+    found = problems(root / ".claude" / "settings.json")
+    if found:
+        return found
+    data = _read(root / ".claude" / "settings.json")
+    own = [h for g in data["hooks"].get("PreToolUse", []) if isinstance(g, dict)
+           for h in g.get("hooks", []) if isinstance(h, dict) and "pls.py\" hook pre" in str(h.get("command", ""))]
+    cmds = [h.get("command") for h in own]
+    limit = own[0].get("timeout") if isinstance(own[0].get("timeout"), (int, float)) else 30   # what Claude Code allows
+    bash = _bash()
+    if not bash:
+        return ["bash not found (Git Bash on Windows): Claude Code cannot run the hooks — install Git for Windows"]
+    event = {"hook_event_name": "PreToolUse", "tool_name": "Edit", "cwd": str(root),
+             "tool_input": {"file_path": str(root / "gates" / "hook-self-test.json")}}
+    run = run or subprocess.run
+    try:
+        p = run([bash, "-c", cmds[0]], input=json.dumps(event).encode("utf-8"), capture_output=True, timeout=limit,
+                env={**os.environ, "CLAUDE_PROJECT_DIR": str(root)})
+        answer = json.loads((p.stdout or b"").decode("utf-8") or "null")
+    except (OSError, ValueError, subprocess.TimeoutExpired) as ex:
+        answer, p = None, ex
+    decision = ((answer or {}).get("hookSpecificOutput") or {}).get("permissionDecision") if isinstance(answer, dict) else None
+    if decision == "deny":
+        return []
+    err = getattr(p, "stderr", b"") or b""
+    return [f"the installed pre hook did not deny an edit under gates/ (answer: {decision or 'none'}) — it fails open: "
+            "check that `python` on the PATH of bash runs Python 3.10+ (on Windows not the Microsoft Store alias) and "
+            "that pls.py is the framework's launcher (`pls skills sync`)"
+            + (f"; stderr: {err.decode('utf-8', 'replace').strip()[:200]}" if err.strip() else "")]

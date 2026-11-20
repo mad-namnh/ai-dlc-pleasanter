@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pls_front_matter as FM
 import pls_gate as GT
+import pls_hooks as HK
 import pls_phase_check as PC
 import pls_profile_records as PR
 
@@ -117,7 +118,8 @@ def collect(root: Path) -> dict:
     try:
         GT.load(root)
     except GT.GateError as ex:
-        return {"items": [_open(0, "records", "gates/", str(ex), "a person repairs or removes the record")], "sandboxes": []}
+        return {"items": [_open(0, "records", "gates/", str(ex), "a person repairs or removes the record")], "sandboxes": [],
+                "warnings": warnings(root)}
     profile = PR.effective_profile_text(root)
     origin = GT.origin(root)
     m = _TARGET.search(profile)
@@ -219,12 +221,25 @@ def collect(root: Path) -> dict:
     except (OSError, UnicodeDecodeError, ValueError, AttributeError):
         pass                                        # every other command refuses a broken environments.json itself
     items.sort(key=lambda x: x["rank"])
-    return {"items": items, "sandboxes": sandboxes, "target": target}
+    return {"items": items, "sandboxes": sandboxes, "target": target, "warnings": warnings(root)}
+
+
+def warnings(root: Path) -> list[str]:
+    """What makes the project's guardrails or rules silently absent: the hooks (they fail open), the project profile
+    `CLAUDE.md` and the launcher `pls.py`. Shown before the open items."""
+    found = list(HK.problems(root / ".claude" / "settings.json"))
+    if not (root / "CLAUDE.md").is_file():
+        found.append("CLAUDE.md: missing — the project profile and the agent's rules are not loaded; restore it from "
+                     "git (a new project gets it from pls init)")
+    if not (root / "pls.py").is_file():
+        found.append("pls.py: the launcher is missing — the hooks and `python pls.py` cannot run; `pls skills sync` "
+                     "writes it")
+    return found
 
 
 def render(state: dict) -> str:
     items = state["items"]
-    lines = []
+    lines = [f"WARNING: {w}" for w in state.get("warnings") or []]
     if not items:
         lines.append("Nothing open: every requirement is designed, released and approved.")
         lines.append("Next: P6 — pls drift on the released environment (skill pls-p6-maintenance-triage for an inquiry), "

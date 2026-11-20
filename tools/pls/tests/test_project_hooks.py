@@ -244,6 +244,95 @@ class ProjectHookTest(unittest.TestCase):
         self.assertEqual(answer["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertIn("gates/決定.json", answer["hookSpecificOutput"]["permissionDecisionReason"])
 
+    def test_missing_or_outdated_hooks_are_reported_and_sync_installs_them(self):
+        settings = self.r / ".claude/settings.json"
+        self.assertEqual(HK.problems(settings), [])                         # pls init installed them
+        self.assertEqual(pls.ST.collect(self.r)["warnings"], [])
+        data = json.loads(settings.read_text(encoding="utf-8"))
+        data["hooks"]["PreToolUse"][0]["hooks"][0]["command"] = 'python "${CLAUDE_PROJECT_DIR}/pls.py" hook pre'
+        settings.write_text(json.dumps(data), encoding="utf-8")            # an older hook command
+        self.assertIn("PreToolUse", " ".join(HK.problems(settings)))
+        settings.unlink()
+        found = HK.problems(settings)
+        self.assertEqual(len(found), 1)
+        self.assertIn("pls hook install", found[0])
+        self.assertTrue(any("no Claude Code hooks" in p for p in pls.skills_check(self.r, pls.FRAMEWORK)))
+        status = pls.ST.render(pls.ST.collect(self.r))
+        self.assertTrue(status.startswith("WARNING: .claude/settings.json: no Claude Code hooks"), status)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(pls.main(["hook", "check"]), 1)
+        self.assertIn("pls hook install", out.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(pls.main(["skills", "sync"]), 0)
+        self.assertIn("hooks updated", out.getvalue())
+        self.assertEqual(HK.problems(settings), [])
+        settings.write_text("{not json", encoding="utf-8")
+        self.assertIn("not readable JSON", HK.problems(settings)[0])
+
+    def test_an_unreadable_or_damaged_settings_file_is_said_and_sync_writes_nothing(self):
+        settings = self.r / ".claude/settings.json"
+        settings.unlink()
+        settings.mkdir()                                                       # the OS cannot read it as a file
+        self.assertIn("cannot be read", HK.problems(settings)[0])
+        self.assertIn("cannot be read", pls.ST.collect(self.r)["warnings"][0])
+        settings.rmdir()
+        settings.write_text("{not json", encoding="utf-8")
+        lock = (self.r / ".claude/framework.lock").read_bytes()
+        launcher = self.r / "pls.py"
+        launcher.write_text("# an older launcher", encoding="utf-8")
+        with self.assertRaises(pls.Fail) as ctx, contextlib.redirect_stdout(io.StringIO()):
+            pls.main(["skills", "sync"])
+        self.assertIn("nothing was synced", str(ctx.exception))
+        self.assertEqual((self.r / ".claude/framework.lock").read_bytes(), lock)
+        self.assertEqual(launcher.read_text(encoding="utf-8"), "# an older launcher")
+        settings.write_text(json.dumps({"hooks": {"Stop": {}}}), encoding="utf-8")   # hooks.Stop not a list
+        with self.assertRaises(pls.Fail), contextlib.redirect_stdout(io.StringIO()):
+            pls.main(["skills", "sync"])
+        self.assertEqual(launcher.read_text(encoding="utf-8"), "# an older launcher")
+
+    def test_hooks_switched_off_by_disable_all_hooks_are_said(self):
+        settings = self.r / ".claude/settings.json"
+        data = json.loads(settings.read_text(encoding="utf-8"))
+        settings.write_text(json.dumps(dict(data, disableAllHooks=True)), encoding="utf-8")
+        self.assertIn("disableAllHooks", " ".join(HK.problems(settings)))
+        settings.write_text(json.dumps(data), encoding="utf-8")
+        (self.r / ".claude/settings.local.json").write_text('{"disableAllHooks": true}', encoding="utf-8")
+        found = HK.problems(settings)
+        self.assertEqual(len(found), 1)
+        self.assertIn("settings.local.json: disableAllHooks", found[0])
+        self.assertIn("disableAllHooks", " ".join(HK.self_test(self.r, run=lambda *a, **k: None)))
+
+    def test_status_names_a_missing_profile_or_launcher(self):
+        (self.r / "CLAUDE.md").unlink()
+        (self.r / "pls.py").unlink()
+        w = pls.ST.collect(self.r)["warnings"]
+        self.assertTrue(any(x.startswith("CLAUDE.md: missing") for x in w), w)
+        self.assertTrue(any(x.startswith("pls.py: the launcher is missing") for x in w), w)
+
+    def test_hook_check_reports_a_hook_that_does_not_deny(self):
+        class R:
+            def __init__(self, out, err=b""):
+                self.stdout, self.stderr = out, err
+        deny = json.dumps({"hookSpecificOutput": {"permissionDecision": "deny"}}).encode()
+        self.addCleanup(setattr, HK, "_bash", HK._bash)
+        HK._bash = lambda: "bash"                                              # the fake run needs no real shell
+        self.assertEqual(HK.self_test(self.r, run=lambda *a, **k: R(deny)), [])
+        found = HK.self_test(self.r, run=lambda *a, **k: R(b"", b"python: command not found"))
+        self.assertEqual(len(found), 1)
+        self.assertIn("fails open", found[0])
+        self.assertIn("python: command not found", found[0])
+
+    @unittest.skipUnless(BASH, "needs bash (Git Bash on Windows)")
+    def test_hook_check_runs_the_installed_hook_through_bash(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = pls.main(["hook", "check"])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("denies an edit under gates/", out.getvalue())
+        (self.r / "pls.py").rename(self.r / "pls.py.away")                    # launcher missing: the hook fails open
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(pls.main(["hook", "check"]), 1)
+        self.assertIn("fails open", out.getvalue())
+
     @unittest.skipUnless(BASH, "no bash (Git Bash on Windows)")
     def test_the_installed_command_never_exits_2(self):
         cmd = json.loads((self.r / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]["Stop"][0]["hooks"][0]["command"]

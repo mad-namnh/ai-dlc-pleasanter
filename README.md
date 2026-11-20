@@ -305,8 +305,8 @@ from the pin.
 git -C ai-dlc-pleasanter fetch --tags
 git -C ai-dlc-pleasanter checkout v0.3.1          # the new tag; read its CHANGELOG.md entry first
 cd my-app
-python pls.py skills sync                         # skills, launcher, lock
-python pls.py hook install                        # hooks and the project model
+python pls.py skills sync                         # skills, launcher, lock, hooks and the project model
+python pls.py hook check                          # the hooks really run on this machine
 git add .claude pls.py && git commit -m "chore: framework v0.3.1"
 ```
 
@@ -341,6 +341,7 @@ Run in the project folder as `python pls.py <command>`. Read-only commands are s
 | Scripts ↔ columns index | `xref --site <s>` | no |
 | Drift job | `drift-watch run|show|install|remove` | no |
 | Skills and pin | `skills check` · `skills sync` | no |
+| Hooks work on this machine | `hook check` (`hook install` adds or updates them) | no |
 | Groups / test users (owner) | `principals --env dev --create` · `test-users --env dev` | **yes** (asks) |
 
 Full list: `python pls.py -h` and `python pls.py <command> -h`; reference in
@@ -351,6 +352,7 @@ Full list: `python pls.py -h` and `python pls.py <command> -h`; reference in
 | You see | Do |
 |---|---|
 | `writes: refused` in `http-check` | `"allow_write": true` for dev in your own `.pls/connections.json` (never for stg on a dev machine) |
+| `WARNING: .claude/settings.json: …` in `status` / `skills check`, or `hook check` fails | the guardrails are off without a sign: `pls hook install`, commit, then `pls hook check`; if it still fails, `python` on the PATH of Git Bash must be Python 3.10+ (not the Microsoft Store alias) |
 | `REFUSED: the framework … pinned` | `git -C ai-dlc-pleasanter checkout <tag in .claude/framework.lock>`, or upgrade the project ([§11](#11-upgrading-the-framework)) |
 | `pls not found at …` | the framework is not next to the project: fix `path` in `.claude/framework.lock` or set `PLS_HOME` |
 | a release plan refused as **drift** | `git pull` (a teammate released), or harvest your UI edits, then plan again |

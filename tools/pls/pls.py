@@ -2761,6 +2761,11 @@ def sync_skills(proj: Path, fw: Path = FRAMEWORK) -> dict:
     """Install the framework's skills and launcher into the project. Skills pls installed that the framework no longer
     has are removed; folders pls did not install are left alone; template files are only reported (`template_notes`)."""
     dest = proj / ".claude" / "skills"
+    try:                                     # the hooks are part of a sync: a settings file it cannot update refuses
+        sf = proj / ".claude" / "settings.json"         # before anything is written, never half a sync
+        HK._merge(sf, HK._read(sf))                     # in memory only
+    except ValueError as ex:
+        raise Fail(f"{ex} — nothing was synced; after the fix, run pls skills sync again")
     vers, skills = _skill_versions(fw), {}
     lock_p = proj / ".claude" / "framework.lock"
     lock = rj(lock_p) if lock_p.exists() else {}
@@ -2780,6 +2785,7 @@ def sync_skills(proj: Path, fw: Path = FRAMEWORK) -> dict:
                 (tgt / f.relative_to(src)).write_bytes(f.read_bytes())
         skills[name] = {"version": vers.get(name, "?"), "sha256": _tree_sha(tgt)}
     (proj / "pls.py").write_text(LAUNCHER, encoding="utf-8", newline="\n")
+    hooks = HK.install(proj / ".claude" / "settings.json")    # an upgrade brings the hooks of the same framework
     notes = template_changes(lock, fw)
     now = FP.state(fw)                  # the pin: commit, its release tag, and whether the shipped parts had changes
     lock.update({"framework": "ai-dlc-pleasanter", "path": lock.get("path") or _relpath(fw, proj),
@@ -2787,7 +2793,7 @@ def sync_skills(proj: Path, fw: Path = FRAMEWORK) -> dict:
                  "synced": datetime.now().astimezone().isoformat(timespec="seconds"),
                  "skills": skills, "template": _template_hashes(fw)})
     wj(lock_p, lock)
-    return {**lock, "template_notes": notes}
+    return {**lock, "template_notes": notes, "hooks": hooks}
 
 
 def _version_key(v) -> tuple | None:
@@ -2854,7 +2860,7 @@ def skills_check(proj: Path, fw: Path = FRAMEWORK) -> list[str]:
     launcher = proj / "pls.py"
     if not launcher.exists() or launcher.read_bytes().replace(b"\r\n", b"\n") != LAUNCHER.encode("utf-8"):
         problems.append("pls.py: the launcher differs from the framework's (or is missing) - `pls skills sync` rewrites it")
-    return problems + template_changes(lock, fw)
+    return problems + HK.problems(proj / ".claude" / "settings.json") + template_changes(lock, fw)
 
 
 def init_project(target: Path, stage: str, release_target: str, approver: str | None, fw: Path = FRAMEWORK,
@@ -4395,8 +4401,9 @@ def build_parser() -> argparse.ArgumentParser:
                                      "what release-plan would refuse; exit 1 while any is found")
     s.add_argument("--site", help="one site (default: every site in config/)")
     s = sp.add_parser("hook", help="Claude Code hooks of this project (ADR-0029): pre / post / stop read the event on "
-                      "stdin (run by Claude Code, not by hand); install adds them to .claude/settings.json")
-    s.add_argument("action", choices=["pre", "post", "stop", "start", "model", "install"])
+                      "stdin (run by Claude Code, not by hand); install adds them to .claude/settings.json; check "
+                      "runs the installed pre hook once and says whether it works (it fails open in a session)")
+    s.add_argument("action", choices=["pre", "post", "stop", "start", "model", "install", "check"])
     s = sp.add_parser("drift-watch", help="read only: export + drift of the environments this machine checks (team rollout "
                       "A1); install / remove register the job with Windows Task Scheduler")
     s.add_argument("action", choices=["run", "show", "install", "remove"])
@@ -4479,6 +4486,8 @@ def _main(argv=None) -> int:
             if lock.get("dirty") is not False or not FP.valid_commit(lock.get("commit")):
                 print("WARNING: the framework had uncommitted changes, or git could not read it — writes outside dev stay "
                       "refused until the project is synced from a clean release tag (ADR-0022)")
+            if lock.get("hooks"):
+                print(f".claude/settings.json: hooks updated ({', '.join(lock['hooks'])}) - commit it")
             for line in lock["template_notes"]:
                 print(line)
             return 0
@@ -4892,6 +4901,10 @@ def _main(argv=None) -> int:
         return 1 if found else 0
 
     if a.cmd == "hook":                                 # pre / post / stop never reach here (main)
+        if a.action == "check":                         # read only: runs the installed pre hook once, as Claude Code does
+            found = HK.self_test(r)
+            print("\n".join(found) if found else "hooks installed, current, and the pre hook denies an edit under gates/")
+            return 1 if found else 0
         try:
             added = HK.install(r / ".claude" / "settings.json")
         except ValueError as ex:
