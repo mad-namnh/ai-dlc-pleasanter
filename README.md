@@ -128,6 +128,12 @@ python pls.py http-check --env dev        # must show HTTP 200 and "writes: allo
 `.claude/framework.lock`), the hooks, `environments.json`, `.pls/connections.json` and the first commit.
 Inside a project, `pls` always means `python pls.py` from the project root.
 
+Put the project on a **shared remote** (GitHub) before any stg release: `git push -u origin main`, replace `OWNER` and
+`SECOND` in `.github/CODEOWNERS` with the G4 owner and a second approver, and protect `main` (pull request + review
+from Code Owners). Writes to stg refuse while the gate records differ from the branch's upstream (not committed, not
+pushed, or not pulled); the records are reviewed afterwards, in the pull request to `main`
+([`docs/setup.md`](docs/setup.md#a-team-on-one-project-approvers-delegation-the-stg-key)).
+
 The owner then records who approves what, once:
 
 ```bash
@@ -260,6 +266,7 @@ flowchart LR
 | Plan on stg (after G3) | `pls export --env stg --site <s>` per site, then `pls release-plan --env stg --release R-… --export <s>=<file> …` |
 | Report for G4 | the agent writes `releases/R-…/diff-report.md` (Japanese, business words) and `approvals.md` |
 | G4 | `pls gate G4 --approver Nam --release R-… --quote "<words>"` — binds this plan and its files; any later change needs a new G4 |
+| Share the records | commit `gates/` and push the release branch: `apply` refuses while a gate record is not committed, not pushed or not pulled; afterwards merge the branch into `main` by a pull request the second code owner reviews |
 | Apply | `python pls.py apply R-…` (type the id); ends with a read-back that must show 0 differences |
 | Scheduled scripts, if any | copy `releases/R-…/scheduled-scripts/` into tenant management, compare, then `pls jobs-verified R-… --by <name> --quote "…"` |
 | Smoke tests | `pls test … --env stg --release R-…` |

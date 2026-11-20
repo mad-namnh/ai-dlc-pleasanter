@@ -18,6 +18,9 @@ import test_http as TH
 MIG = "migrations/m1"
 
 
+# these tests check the G4 record; that records are committed and pushed is checked by
+# test_stg_writes_need_gate_records_on_the_shared_remote.py against a real repository and remote
+@mock.patch("pls_records_shared.problem", new=lambda root: None)
 class MigrateTest(unittest.TestCase):
     setUp = TH.HttpTest.setUp
     tearDown = TH.HttpTest.tearDown
@@ -132,6 +135,16 @@ class MigrateTest(unittest.TestCase):
         GT.record(self.r, "G4", "approved", "Nam", "G4 approved again after seeing the new data", [], [R], "2026-11-08")
         self.assertEqual(pls.main(["migrate", R, "--yes"]), 0)
         self.assertEqual(len(self.bulk(n)), 1)
+
+    def test_stg_migrate_refuses_records_not_shared_before_anything_is_sent(self):
+        self.stg()
+        R = "R-20261108-01"
+        self.migration(R)
+        GT.record(self.r, "G4", "approved", "Nam", "G4 approved with the migration", [], [R], "2026-11-08")
+        n = len(self.fake.calls)
+        with mock.patch("pls_records_shared.problem", return_value="gates/ has 1 record change(s) not committed"):
+            self.assertEqual(pls.main(["migrate", R, "--yes"]), 2)
+        self.assertEqual(self.bulk(n), [])
 
     def test_stg_migrate_checks_the_pinned_framework_before_asking_the_person(self):
         # ADR-0022: the pin is checked next to G4, before the confirmation and before any bulkupsert

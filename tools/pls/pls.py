@@ -1450,6 +1450,17 @@ def restore_readback(client, plan: dict, files: dict, e: dict, touched: list[str
     return bad
 
 
+def records_shared_or_refuse(r: Path) -> None:
+    """Before a write outside dev, and before its confirmation: every gate record is committed and on the branch's
+    upstream (pls_records_shared, ADR-0014 TB-3). Checked once at the start, never between two writes: a record made
+    by a parallel command must not stop a run half-way or a restore."""
+    import pls_http as H
+    import pls_records_shared as RS
+    not_shared = RS.problem(r)
+    if not_shared:
+        raise H.TransportError(f"REFUSED: {not_shared} (ADR-0014 TB-3)")
+
+
 def write_guard_now(r: Path, env: str, release: str, what: str = "applying") -> None:
     """The write guard, read again from the files before every site's write and every restore of `apply`, every
     `createsite` of `bootstrap` and every migration of `migrate`:
@@ -3397,6 +3408,7 @@ def http_cmd(r: Path, a) -> int:
                     GT.require(r, "G4", a.release, f"migrating data in {plan['env']}")
                 except GT.GateError as ex:
                     raise H.TransportError(str(ex))
+                records_shared_or_refuse(r)
             probs = migration_problems(r, migs)
             if probs:
                 raise H.TransportError(f"{a.release}: " + "; ".join(probs) + " (ADR-0004)")
@@ -3504,6 +3516,7 @@ def http_cmd(r: Path, a) -> int:
                     GT.require(r, "G4", a.release, f"applying to {plan['env']}")
                 except GT.GateError as ex:
                     raise H.TransportError(str(ex))
+                records_shared_or_refuse(r)
             if plan.get("status") != "planned":
                 raise H.TransportError(not_planned_message(a.release, plan))
             if MI.pending(plan):                         # ADR-0004 order: backup → conversion → configuration
@@ -3637,6 +3650,7 @@ def http_cmd(r: Path, a) -> int:
                     GT.require(r, "G4", a.release, f"creating sites in {plan['env']}")
                 except GT.GateError as ex:
                     raise H.TransportError(str(ex))
+                records_shared_or_refuse(r)
             confirmed = _confirm_write(r, "bootstrap", plan["env"], a.release, a.yes,
                                        f"create {[s['site'] for s in plan['steps']]} under {plan['parent_id']} in "
                                        f"{plan['env']} ({conn['url']}) — undo is manual (ADR-0007)")
@@ -3725,6 +3739,7 @@ def http_cmd(r: Path, a) -> int:
                         GT.require(r, "G4", a.release, f"tests that change records in {a.env}")
                     except GT.GateError as ex:
                         raise H.TransportError(str(ex))
+                    records_shared_or_refuse(r)
                     target = load_plan(r / "releases" / a.release / "plan.json").get("env")
                     if target != a.env:
                         raise H.TransportError(f"{a.release} is a release for {target!r}, not {a.env!r} — its G4 does not "

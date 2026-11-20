@@ -77,3 +77,29 @@ Reviewers: `pls-x-reviewer`, opus, effort high. Working tree against `54b7082`; 
   - Windows 8.3 / trailing-dot behaviour when writing.
 - **Evidence:** the new test file fails on the parent hook (219 subtests at round 3, more after); 866 tests OK; node
   16/16.
+
+## Item 4 — stg writes need gate records on the shared remote; CODEOWNERS template
+
+Reviewer: `pls-x-reviewer`, opus, effort high. Working tree against `3c99950`; `git status` unchanged by the reviewer.
+
+**Round 1: accept with fixes.**
+- F1 High: the docs claimed review before the write; the owner's own records were deadlocked.
+  - Orchestrator's decision: the check guarantees visibility on the remote, not review. Docs say so; there are two
+    code owners.
+- F2: ignored, skip-worktree and assume-unchanged records, and a local-branch upstream. Fixed.
+- F3: the check ran mid-run and after the confirmation. It now runs once, before the confirmation.
+- F4: `pls test --release` was not covered; covered now.
+- F5: a record withdrawn on the remote was not seen; "git pull" is now refused.
+- F7 and F8: test gaps, CODEOWNERS paths, a placeholder warning. Fixed.
+- F6 (ADR-0014 TB-3, TD-17): moved to batch item 7.
+
+**Round 2: accept with fixes (Low only).**
+- R2-1: bootstrap and migrate refusal tests added.
+- R2-2: the hooks test now asserts the exact warning list; the empty dev assertion was removed.
+- R2-3: hidden files are named; stderr is used only on failure.
+- Kept: the demo-project CODEOWNERS warning. It is true that no code owner is set.
+
+Evidence:
+- New tests fail on the parent by assertion.
+- 876 tests OK; node 16/16.
+- Not verified: GitHub's Code Owners rules (no network).

@@ -234,6 +234,13 @@ def warnings(root: Path) -> list[str]:
     if not (root / "pls.py").is_file():
         found.append("pls.py: the launcher is missing — the hooks and `python pls.py` cannot run; `pls skills sync` "
                      "writes it")
+    try:
+        owners = (root / ".github" / "CODEOWNERS").read_text(encoding="utf-8")
+    except OSError:
+        owners = ""
+    if "@OWNER" in owners or "@SECOND" in owners:      # GitHub ignores an unknown owner: no review would be asked
+        found.append(".github/CODEOWNERS: still names @OWNER / @SECOND — replace them with two GitHub users before the "
+                     "first stg release (docs/setup.md, \"The shared remote\")")
     return found
 
 

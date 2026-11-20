@@ -35,6 +35,9 @@ def piped(text):
     return mock.patch("sys.stdin", io.StringIO(text + "\n"))       # isatty() is False
 
 
+# these tests check the person's word (G4 or confirmation); records on the shared remote are checked by
+# test_stg_writes_need_gate_records_on_the_shared_remote.py and by the test below
+@mock.patch("pls_records_shared.problem", new=lambda root: None)
 class TestsOutsideDev(unittest.TestCase):
     setUp = TH.HttpTest.setUp
     tearDown = TH.HttpTest.tearDown
@@ -67,6 +70,16 @@ class TestsOutsideDev(unittest.TestCase):
             GT.record(self.r, "G4", "approved", "Nam", "G4 approved, apply", [], [R], "2026-11-08")
             self.assertEqual(pls.main(TEST + ["--release", R]), 0)
         self.assertTrue(self.sent(n))
+
+    def test_the_g4_counts_only_once_the_records_are_shared(self):
+        self.stg()
+        self.spec()
+        GT.record(self.r, "G4", "approved", "Nam", "G4 approved, apply", [], [R], "2026-11-08")
+        n = len(self.fake.calls)
+        with piped(""), mock.patch("pls_records_shared.problem", return_value="1 commit(s) with gate records are not on "
+                                                                              "origin/main yet"):
+            self.assertEqual(pls.main(TEST + ["--release", R]), 2)
+        self.assertEqual(self.sent(n), [])
 
     def test_a_g4_of_a_release_for_another_environment_does_not_count(self):
         self.stg()

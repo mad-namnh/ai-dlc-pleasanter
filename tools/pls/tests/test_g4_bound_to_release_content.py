@@ -3,6 +3,7 @@ stg refuse when the plan, a payload, a rollback file or the target changed since
 apply writes must match the per-site entries the environment check reads. Fake Pleasanter on 127.0.0.1 only."""
 import json
 import unittest
+from unittest import mock
 
 import pls
 import pls_gate as GT
@@ -12,6 +13,9 @@ import test_http as TH
 R = "R-20261108-01"
 
 
+# these tests check the G4 record; that records are committed and pushed is checked by
+# test_stg_writes_need_gate_records_on_the_shared_remote.py against a real repository and remote
+@mock.patch("pls_records_shared.problem", new=lambda root: None)
 class G4BindingTest(unittest.TestCase):
     setUp = TH.HttpTest.setUp
     tearDown = TH.HttpTest.tearDown

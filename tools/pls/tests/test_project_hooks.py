@@ -247,7 +247,8 @@ class ProjectHookTest(unittest.TestCase):
     def test_missing_or_outdated_hooks_are_reported_and_sync_installs_them(self):
         settings = self.r / ".claude/settings.json"
         self.assertEqual(HK.problems(settings), [])                         # pls init installed them
-        self.assertEqual(pls.ST.collect(self.r)["warnings"], [])
+        self.assertEqual([w[:38] for w in pls.ST.collect(self.r)["warnings"]],
+                         [".github/CODEOWNERS: still names @OWNER"])        # a new project: only the placeholders
         data = json.loads(settings.read_text(encoding="utf-8"))
         data["hooks"]["PreToolUse"][0]["hooks"][0]["command"] = 'python "${CLAUDE_PROJECT_DIR}/pls.py" hook pre'
         settings.write_text(json.dumps(data), encoding="utf-8")            # an older hook command
@@ -301,6 +302,12 @@ class ProjectHookTest(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertIn("settings.local.json: disableAllHooks", found[0])
         self.assertIn("disableAllHooks", " ".join(HK.self_test(self.r, run=lambda *a, **k: None)))
+
+    def test_status_names_codeowners_left_with_the_template_names(self):
+        self.assertTrue(any(w.startswith(".github/CODEOWNERS: still names @OWNER") for w in pls.ST.collect(self.r)["warnings"]))
+        f = self.r / ".github/CODEOWNERS"
+        f.write_text(f.read_text(encoding="utf-8").replace("@OWNER", "@nam").replace("@SECOND", "@taro"), encoding="utf-8")
+        self.assertFalse(any("CODEOWNERS" in w for w in pls.ST.collect(self.r)["warnings"]))
 
     def test_status_names_a_missing_profile_or_launcher(self):
         (self.r / "CLAUDE.md").unlink()

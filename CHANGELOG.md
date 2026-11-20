@@ -17,6 +17,12 @@ Each entry: what changes for a project, and what a project must do after `pls sk
 - **The agent's release files are writable again:** `releases/<R>/diff-report.md`, `approvals.md` and
   `g3-verification.md` (and `mkdir releases/<R>`); the hook had denied them since v0.3.0, which blocked G3 / G4
   evidence inside Claude Code.
+- **stg writes need shared records:** `pls apply`, `bootstrap`, `migrate` and a record-changing `pls test
+  --release` outside dev refuse, before the confirmation, while the records under `gates/` differ from the branch's
+  upstream (not committed, hidden from git, not pushed, not pulled). Any pushed branch counts: the review of the
+  records happens afterwards, in the pull request to `main`. New template file `.github/CODEOWNERS` (two code owners);
+  `pls status` warns while it still names `@OWNER` / `@SECOND`. After upgrading: put each project on a shared remote
+  with a protected `main` (`docs/setup.md`, "The shared remote"); copy `.github/CODEOWNERS` from the template.
 - **Hooks are checked:** `pls status` and `pls skills check` warn when the hooks are missing or outdated (and when
   `CLAUDE.md` or the launcher is missing); `pls skills sync` installs the hooks; `pls hook check` runs the installed
   hook once. After upgrading: `pls skills sync`, then `pls hook check`, and commit `.claude/settings.json`.

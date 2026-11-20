@@ -154,6 +154,9 @@ class ProblemTest(unittest.TestCase):
             self.assertIsNone(FP.newer_release(self.r, newer, self.r))                   # the tag is the pinned commit
 
 
+# these tests check the G4 record; that records are committed and pushed is checked by
+# test_stg_writes_need_gate_records_on_the_shared_remote.py against a real repository and remote
+@mock.patch("pls_records_shared.problem", new=lambda root: None)
 class WriteGuardTest(unittest.TestCase):
     """apply outside dev refuses on any pin problem before any write; dev only warns."""
     setUp = TG.StgWriteTest.setUp

@@ -52,6 +52,8 @@ The tree is checked by a test (`tools/pls/tests/test_architecture_project_layout
 ├─ pls.py                         # launcher: runs the framework's pls for this project
 ├─ .gitignore                     # .pls/, tests/seed/, migration backups, dist/, local working notes (ops/xref, adopt, triage, env-compare)
 ├─ .gitattributes                 # config/, releases/, migrations/ are stored byte for byte
+├─ .github/
+│  └─ CODEOWNERS                  # two code owners review gates/, releases/, environments.json, CLAUDE.md, .claude/, pls.py on main (ADR-0014 TB-3)
 ├─ .claude/
 │  ├─ skills/                     # skills installed from the framework (pls skills sync)
 │  ├─ settings.json               # Claude Code hooks of the project: pls hook pre / post / stop / start / model, and the project's model (pls init, pls hook install, pls skills sync; ADR-0029, ADR-0031)

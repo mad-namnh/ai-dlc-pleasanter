@@ -1,10 +1,13 @@
 """Gate decisions as records (I4): approvers from the profile, L-GATE-01, stg writes need G4."""
+import contextlib
+import io
 import json
 import os
 import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
@@ -133,6 +136,9 @@ class RecordTest(unittest.TestCase):
         self.assertTrue(any("approvals.md" in i["msg"] for i in GT.lint(self.r)))   # a later rejection overrides
 
 
+# these tests check the G4 record; that records are committed and pushed is checked by
+# test_stg_writes_need_gate_records_on_the_shared_remote.py against a real repository and remote
+@mock.patch("pls_records_shared.problem", new=lambda root: None)
 class StgWriteTest(unittest.TestCase):
     setUp = TH.HttpTest.setUp
     tearDown = TH.HttpTest.tearDown
@@ -168,6 +174,18 @@ class StgWriteTest(unittest.TestCase):
         pls.main(["apply", "R-20261108-01", "--yes"])
         self.assertTrue(self.writes(n))
 
+    def test_apply_to_stg_refuses_records_not_shared_before_anything_is_written(self):
+        self.stg()
+        GT.record(self.r, "G4", "approved", "Nam", "G4 approved, apply", [], ["R-20261108-01"], "2026-11-08")
+        n = len(self.fake.calls)
+        with mock.patch("pls_records_shared.problem", return_value="gates/ has 1 record change(s) not committed"), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(pls.main(["apply", "R-20261108-01", "--yes"]), 2)
+        self.assertIn("REFUSED: gates/ has 1 record change(s) not committed", err.getvalue())
+        self.assertEqual(self.writes(n), [])
+        plan = json.loads((self.r / "releases/R-20261108-01/plan.json").read_text(encoding="utf-8"))
+        self.assertEqual(plan["status"], "planned")                  # refused before the run started
+
     def test_bootstrap_on_stg_needs_g4_naming_it(self):
         self.stg()
         b = self.r / "releases/B-20261108-stg"
@@ -183,6 +201,11 @@ class StgWriteTest(unittest.TestCase):
         self.assertEqual(pls.main(["bootstrap", "B-20261108-stg", "--yes"]), 2)
         self.assertEqual(self.writes(n), [])
         GT.record(self.r, "G4", "approved", "Nam", "G4 approved", [], ["R-20261108-01", "B-20261108-stg"], "2026-11-08")
+        with mock.patch("pls_records_shared.problem", return_value="1 commit(s) with gate records are not on "
+                                                                     "origin/main yet"):
+            self.assertEqual(pls.main(["bootstrap", "B-20261108-stg", "--yes"]), 2)   # G4, but records not shared
+        self.assertEqual(self.writes(n), [])
+        self.assertFalse((self.r / "releases/B-20261108-stg/bootstrap-log.json").exists())
         pls.main(["bootstrap", "B-20261108-stg", "--yes"])
         self.assertTrue(self.writes(n))
 
