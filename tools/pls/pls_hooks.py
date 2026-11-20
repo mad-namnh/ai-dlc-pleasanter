@@ -8,7 +8,10 @@ the Claude Code documentation, code.claude.com/docs/en/hooks, 2026-11-16 — see
   (`releases/`, `gates/`, `ops/log/`, `.pls/`), an edit of the hooks' own settings (`.claude/settings*.json`) and of
   the launcher `pls.py`, and a Read under `.pls/` (agents never read keys, CLAUDE.md); for a Bash command that runs
   `pls` with `--yes` (or an abbreviation argparse accepts: `--y`, `--ye`) it answers `"ask"`, so Claude Code asks the
-  person, who allows it only when they told the agent to use `--yes` for that target (CLAUDE.md Mandatory 1);
+  person, who allows it only when they told the agent to use `--yes` for that target (CLAUDE.md Mandatory 1); for a
+  Bash command that records a person's decision (`pls gate`, `profile set`, `review`, `jobs-verified`, `refs --keep /
+  --ref`, any `--quote`) it also answers `"ask"`, so the person sees the name and the words before the record exists
+  (I4, ADR-0014 TB-2); both are denied when permissions are bypassed (nobody would be asked);
 - post (PostToolUse, Edit|Write): after an edit under `config/<site>/`, runs `pls lint` and returns the issues of that
   site next to the tool result (`decision: "block"` + `reason`; the edit itself stays);
 - stop (Stop): runs `pls check p1` and `p2` and shows the findings to the person (`systemMessage`); it never keeps the
@@ -26,8 +29,9 @@ A hook that cannot decide (unreadable input, an error inside pls, the launcher m
 variable not set) allows and stays silent — it fails open: the command ends in `|| true`, so it never exits 2, which
 would block every tool call or keep a Stop going. These are guardrails inside Claude Code; writes to Pleasanter, gates
 and secrets are enforced by `pls` itself (agent-rules, ADR-0014). Limits: the command needs bash (Git Bash on
-Windows); a shell command can still write the protected paths (Bash is matched only for `pls … --yes`, by its text);
-a person's own `!` command is not seen by these hooks.
+Windows); a shell command can still write the protected paths; Bash is matched by its text only (`pls … --yes` and
+the recording commands — an indirection such as `$X` is not seen, and a commit message or `echo` that names
+`pls gate` asks too, which fails safe); a person's own `!` command is not seen by these hooks.
 """
 from __future__ import annotations
 
@@ -38,8 +42,15 @@ from pathlib import Path
 PLS_ONLY = ("releases/", "gates/", "ops/log/", ".pls/")
 SELF = (".claude/settings.json", ".claude/settings.local.json", "pls.py")      # the hooks and their launcher
 EDIT_TOOLS = ("Edit", "Write", "NotebookEdit", "MultiEdit")
-RUNS_PLS = re.compile(r"(?:^|[\s;&|(/\\])(?:pls\.py|pls)(?=$|[\s\"'])")
+RUNS_PLS = re.compile(r"(?:^|[\s;&|(/\\])(?:pls\.py|pls)(?=$|[\s\"'])", re.IGNORECASE)   # PLS.py runs it too
 YES = re.compile(r"""(?:^|\s)["']?--y(?:e|es)?["']?(?=$|[\s;&|)])""")
+# commands whose record stands for a person's own words (I4, ADR-0014 TB-2): a gate, a profile row, an as-is review,
+# a verified scheduled-script deploy, a decision on a site id; `--quote` in any pls command, in any abbreviation
+# argparse accepts, is such a record too
+_SUBCMD = r"""(?:pls\.py|pls)["']?\s+(?:-\S+\s+)*"""
+RECORDS = re.compile(_SUBCMD + r"""(?:gate|review|jobs-verified|profile\s+set)(?=$|[\s;&|)])""", re.IGNORECASE)
+REFS_DECISION = re.compile(_SUBCMD + r"""refs\b.*?\s--(?:k|ke|kee|keep|r|re|ref)(?=$|[\s=;&|)])""", re.IGNORECASE)
+QUOTE = re.compile(r"""(?:^|\s)["']?--q(?:u|uo|uot|uote)?["']?(?=$|[\s=;&|)])""")
 HOOK_CMD = 'python "${CLAUDE_PROJECT_DIR}/pls.py" hook '
 
 SETTINGS = {
@@ -83,6 +94,16 @@ def pre(root: Path, event: dict) -> dict | None:
                                "person to run it themselves (CLAUDE.md, Mandatory 1)")
             return _answer("ask","pls with --yes skips its typed confirmation: allow only if you told the agent to "
                            "use --yes for this target (CLAUDE.md, Mandatory 1); otherwise deny and run it yourself")
+        # no exemption for -h / --help: a help word elsewhere in the line (inside a quote, after `#`, in another
+        # command) would silence a real record; asking before a help call costs the person one click
+        if RUNS_PLS.search(cmd) and (
+                RECORDS.search(cmd) or REFS_DECISION.search(cmd) or QUOTE.search(cmd)):
+            if event.get("permission_mode") in ("bypassPermissions", "dontAsk"):   # nobody would be asked
+                return _answer("deny", "this pls command records a person's decision and nobody can be asked while "
+                               "permissions are bypassed: the person runs it themselves (I4)")
+            return _answer("ask", "this pls command records a person's decision (gate, profile row, review, verified "
+                           "deploy, site-id decision): allow only if the name and the quote are your own words, said "
+                           "in this session for this decision; otherwise deny (I4, ADR-0014 TB-2)")
     return None
 
 

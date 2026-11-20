@@ -36,3 +36,30 @@ done first.
 
 - 2026-11-20: criteria approved; demo copy prepared (git-tracked files of `pls-demo-inquiry` working tree, no `.pls/`, no `.git`).
 - 2026-11-20: review done (reviewer resumed once after a usage limit). Verdict: trial after P0 (F-01, F-02, F-03 min); not ready for a real project (B 2, C 2, E 2). F-01 spot-checked by the Orchestrator. Report: report.md.
+
+## Decisions after the review (Nam, 2026-11-20, AskUserQuestion)
+
+- stg server: "Khác server" then, asked about TB-14 and the shared group ids, "Đã chuyển sang server khác" — MADLAB stg
+  is now its own server/tenant; dev users have no account there. F-02 → Low; golden path gets an owner check step.
+- Safety threshold: "Bắt buộc B=4 trước trial".
+- Trial scope: "Config-only" — F-05 after the trial, before the first data-impacting stg release.
+- Do now: "F-01 + F-03", "F-07 + F-11 + F-13", "Eval P4 0.10 k=3".
+- ADR-0014 / ADR-0008: "Accept theo khuyến nghị" — TB-1…TB-15 accepted for `demo` as written (rows changed by this
+  batch updated), the 3 open questions kept for cstg; ADR-0008 Accepted.
+- TD-29: "Tôi cập nhật patch, anh apply".
+- F-04 / TD-17: "Remote bảo vệ + hook chặn redirect" — CODEOWNERS template and init guidance; pre hook denies shell
+  writes into protected paths; `apply` to stg refuses gate records not on the upstream.
+
+## Batch (one item per commit)
+
+| # | Item | State |
+|---|---|---|
+| 1 | F-01 pre hook asks before gate / profile set / review / jobs-verified / refs --keep/--ref | done |
+| 2 | F-03 hooks reported missing/outdated by status and skills check; skills sync installs hooks | todo |
+| 3 | F-04 hook denies shell writes into protected paths | todo |
+| 4 | F-04 stg apply refuses gate records not pushed; CODEOWNERS template + docs | todo |
+| 5 | TD-29 patch rewritten (Nam applies) | todo |
+| 6 | F-07 + F-13 docs and status fixes; F-02 owner check step | todo |
+| 7 | ADR-0014 rows, ADR-0008 Accepted, TB-14 server, TD-17/29/35 rows | todo |
+| 8 | P4 0.10 eval k=3 | todo |
+| 9 | Re-score; Nam tags v0.3.2 (F-11) | todo |

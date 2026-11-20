@@ -220,9 +220,11 @@ stg always asks.
   lifecycle skill picks the phase and the skill.
 - **The model is fixed per project** (`.claude/settings.json`, `opus`); switching with `/model` is denied on purpose:
   the skills were evaluated on that model.
-- **Hooks you will see:** an edit under `releases/`, `gates/`, `ops/log/` or `.pls/` is denied; a command with `--yes`
-  asks you first; after a config edit, lint findings appear; at the end of a turn, `pls check` findings appear; at
-  session start, a note if the framework is not the pinned version or the drift job found something.
+- **Hooks you will see:** an edit under `releases/`, `gates/`, `ops/log/` or `.pls/` is denied; a command with
+  `--yes`, and a command that records your decision (`gate`, `profile set`, `review`, `jobs-verified`,
+  `refs --keep/--ref`, any `--quote`), asks you first: allow it only if the name and the words are yours; after a
+  config edit, lint findings appear; at the end of a turn, `pls check` findings appear; at session start, a note if
+  the framework is not the pinned version or the drift job found something.
 - **When the agent asks a question**, answer it. Questions for the customer are written in Japanese in
   `requirements/index.md`, each with the default the agent assumes until the customer answers.
 - **When `pls` refuses**, read the message: it says what to do. Never ask the agent to work around it.
