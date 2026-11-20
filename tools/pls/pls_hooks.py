@@ -5,8 +5,11 @@ hook runs `python "$CLAUDE_PROJECT_DIR/pls.py" hook <pre|post|stop|start|model>`
 the Claude Code documentation, code.claude.com/docs/en/hooks, 2026-11-16 — see the plan folder of ADR-0029):
 
 - pre (PreToolUse, Read|Edit|Write|NotebookEdit|MultiEdit|Bash): denies a file edit under the paths only `pls` writes
-  (`releases/`, `gates/`, `ops/log/`, `.pls/`), an edit of the hooks' own settings (`.claude/settings*.json`) and of
-  the launcher `pls.py`, and a Read under `.pls/` (agents never read keys, CLAUDE.md); for a Bash command that runs
+  (`releases/`, `gates/`, `ops/log/`, `.pls/`; the agent's own `releases/<R>/diff-report.md`, `approvals.md` and
+  `g3-verification.md` excepted), an edit of the hooks' own settings (`.claude/settings*.json`) and of the launcher
+  `pls.py`, and a Read under `.pls/` (agents never read keys, CLAUDE.md); in the shell, a command that names those
+  paths runs only when it is read-only, and a read of `.pls/` other than `.pls/exports/` is denied (an allow-list,
+  `pls_hooks_shell`, every permission mode); for a Bash command that runs
   `pls` with `--yes` (or an abbreviation argparse accepts: `--y`, `--ye`) it answers `"ask"`, so Claude Code asks the
   person, who allows it only when they told the agent to use `--yes` for that target (CLAUDE.md Mandatory 1); for a
   Bash command that records a person's decision (`pls gate`, `profile set`, `review`, `jobs-verified`, `refs --keep /
@@ -29,9 +32,10 @@ A hook that cannot decide (unreadable input, an error inside pls, the launcher m
 variable not set) allows and stays silent — it fails open: the command ends in `|| true`, so it never exits 2, which
 would block every tool call or keep a Stop going. These are guardrails inside Claude Code; writes to Pleasanter, gates
 and secrets are enforced by `pls` itself (agent-rules, ADR-0014). Limits: the command needs bash (Git Bash on
-Windows); a shell command can still write the protected paths; Bash is matched by its text only (`pls … --yes` and
-the recording commands — an indirection such as `$X` is not seen, and a commit message or `echo` that names
-`pls gate` asks too, which fails safe); a person's own `!` command is not seen by these hooks.
+Windows); a Bash command that names no protected path is not looked at by the allow-list (a script file that
+writes, a path built from variables — `pls_hooks_shell`); Bash is matched by its text only (`pls … --yes` and the
+recording commands — an indirection such as `$X` is not seen, and a commit message or `echo` that names `pls gate`
+asks too, which fails safe); a person's own `!` command is not seen by these hooks.
 """
 from __future__ import annotations
 
@@ -39,7 +43,12 @@ import json
 import re
 from pathlib import Path
 
+import pls_hooks_shell as SH
+
 PLS_ONLY = ("releases/", "gates/", "ops/log/", ".pls/")
+# the files of a release the agent writes: the G3 evidence (pls-p4-test-writer) and, for G4, the Japanese summary and
+# the approvals page (pls-p5-release-manager); every other file of a release is written by pls (Nam, 2026-11-20)
+AGENT_WRITES = re.compile(r"^releases/[^/]+/(?:diff-report|approvals|g3-verification)\.md$")
 SELF = (".claude/settings.json", ".claude/settings.local.json", "pls.py")      # the hooks and their launcher
 EDIT_TOOLS = ("Edit", "Write", "NotebookEdit", "MultiEdit")
 RUNS_PLS = re.compile(r"(?:^|[\s;&|(/\\])(?:pls\.py|pls)(?=$|[\s\"'])", re.IGNORECASE)   # PLS.py runs it too
@@ -80,7 +89,8 @@ def pre(root: Path, event: dict) -> dict | None:
         rel = rel.casefold() if rel else rel     # Windows and macOS file systems ignore case: so does the guard
         if rel and tool == "Read" and (rel == ".pls" or rel.startswith(".pls/")):
             return _answer("deny", ".pls/ holds keys and connections: agents never read it (CLAUDE.md, Mandatory 1)")
-        if rel and tool != "Read" and any(rel == p.rstrip("/") or rel.startswith(p) for p in PLS_ONLY):
+        if rel and tool != "Read" and any(rel == p.rstrip("/") or rel.startswith(p) for p in PLS_ONLY) \
+                and not AGENT_WRITES.match(rel):
             return _answer("deny", f"{rel} is written only by pls (releases, gate records, run log, local keys): run "
                            "the pls command that owns it instead (ADR-0029)")
         if rel and tool != "Read" and rel in SELF:
@@ -88,6 +98,20 @@ def pre(root: Path, event: dict) -> dict | None:
                            "(pls hook install, pls init), not the agent (ADR-0029)")
     if tool == "Bash":
         cmd = str(inp.get("command") or "")
+        # the Bash tool keeps the folder of an earlier `cd`; the event names it in `cwd`
+        here = _rel(root, str(event.get("cwd") or root))
+        if here and any(SH._matches(c, ".pls", True) for c in SH._comps(here)[:1]):   # exports sit next to keys
+            leave = re.fullmatch(r"\s*cd\s+(\"?\$\{?CLAUDE_PROJECT_DIR\}?\"?|~|/[^\s;&|]*)\s*", cmd)
+            if not (leave and ".pls" not in leave.group(1).casefold()):
+                return _answer("deny", "the shell is inside .pls/ (keys and connections): run only `cd "
+                               "\"$CLAUDE_PROJECT_DIR\"` to leave it (CLAUDE.md, Mandatory 1)")
+            return None
+        why = SH.shell_problem(cmd, root.name, root_path=root.resolve().as_posix(),
+                               start_inside=bool(here) and here != "." and (SH._path_protected(here) or SH._near(here)))
+        if why:
+            return _answer("deny", f"{why}: releases/, gates/, ops/log/ and .pls/ are written only by pls, the hooks "
+                           "and pls.py only by the person, and keys are never read — run the pls command that owns it "
+                           "(ADR-0029, ADR-0014 TB-1)")
         if RUNS_PLS.search(cmd) and YES.search(cmd):
             if event.get("permission_mode") in ("bypassPermissions", "dontAsk"):   # nobody would be asked
                 return _answer("deny", "pls with --yes while permissions are bypassed: nobody can confirm it — ask the "

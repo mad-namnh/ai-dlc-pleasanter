@@ -56,7 +56,7 @@ done first.
 |---|---|---|
 | 1 | F-01 pre hook asks before gate / profile set / review / jobs-verified / refs --keep/--ref | done |
 | 2 | F-03 hooks reported missing/outdated by status and skills check; skills sync installs hooks; `hook check`; F-13 missing CLAUDE.md / launcher | done |
-| 3 | F-04 hook denies shell writes into protected paths | todo |
+| 3 | F-04 hook: shell allow-list near records, keys denied, agent release files writable; guardrail only (TD-76, TD-77) | done |
 | 4 | F-04 stg apply refuses gate records not pushed; CODEOWNERS template + docs | todo |
 | 5 | TD-29 patch rewritten (Nam applies) | todo |
 | 6 | F-07 + F-13 docs and status fixes; F-02 owner check step | todo |

@@ -10,6 +10,13 @@ Each entry: what changes for a project, and what a project must do after `pls sk
 - **Recorded decisions ask the person:** the project's pre hook now asks before `pls gate`, `profile set`,
   `review`, `jobs-verified`, `refs --keep/--ref` and any command with `--quote`, and denies them when permissions are
   bypassed.
+- **Shell commands near records are an allow-list:** a Bash command that names `releases/`, `gates/`, `ops/log/`,
+  `.pls/`, the hook settings or `pls.py` runs only when it is read-only (`cat`, `ls`, `grep`, `jq`, `git add /
+  commit / log` …); `git reset --hard`, `git clean -f` and `git stash -u` are denied; a command that names keys in `.pls/` is denied
+  (`.pls/exports/` may be read). A guardrail against mistakes, not a security boundary (TD-76).
+- **The agent's release files are writable again:** `releases/<R>/diff-report.md`, `approvals.md` and
+  `g3-verification.md` (and `mkdir releases/<R>`); the hook had denied them since v0.3.0, which blocked G3 / G4
+  evidence inside Claude Code.
 - **Hooks are checked:** `pls status` and `pls skills check` warn when the hooks are missing or outdated (and when
   `CLAUDE.md` or the launcher is missing); `pls skills sync` installs the hooks; `pls hook check` runs the installed
   hook once. After upgrading: `pls skills sync`, then `pls hook check`, and commit `.claude/settings.json`.

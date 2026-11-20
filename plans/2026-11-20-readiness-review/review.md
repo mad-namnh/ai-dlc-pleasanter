@@ -49,3 +49,31 @@ Evidence:
 - New tests error on the parent (6).
 - 859 tests OK; node 16/16.
 - The real Git Bash run of `pls hook check` passes on this machine.
+
+## Item 3 — F-04 shell commands near records and keys
+
+Reviewers: `pls-x-reviewer`, opus, effort high. Working tree against `54b7082`; `git status` unchanged by every reviewer.
+
+- **Blocklist design.** Rejected twice:
+  - multi-line commands, the `pls.py` exemption, `cd .pls`;
+  - then globs read as `.pls` (false denials), `cat < .pls/…`, `curl -d @…`, `<<<` hiding lines.
+- **Allow-list design** (Nam: "Đảo sang allow-list"). A fresh reviewer rejected it with one Critical: key reads via
+  `.p''ls`, `.pl{s,}`, `cd .pls/exports && cat ../…`. It also found High items: joined operators, `<(…)`, heredocs
+  fed to bash, globs past the root, `--output` / `git -c`.
+- **Decision (Nam: "Hook làm lan can + WSL2 trước dự án thật"):** the hook is a guardrail against mistakes, not a
+  security boundary. The boundary for keys is Claude Code's sandbox in WSL2 (TD-76). The sandbox contract was read in
+  code.claude.com/docs/en/sandboxing on 2026-11-20: the sandbox does not run on native Windows.
+- **Guardrail review, 4 rounds with the same reviewer:**
+  - Round 1: accept with fixes; 1 High (folder kept between calls) and 11 Medium/Low; all fixed.
+  - Round 2: accept with fixes; 1 High (unquoted `$(…)` argument); fixed.
+  - Round 3: accept with fixes; 2 Medium (`$(…)` with parentheses inside, 1–2 letter git prefixes); fixed after the
+    round (fail-safe deny; any `--x` prefix).
+- **Open by design, documented as limits:**
+  - brace and ANSI-C expansion, POSIX classes, extglob;
+  - commands that name no protected path;
+  - `git checkout <older commit>`.
+- **Not verified:**
+  - that Claude Code fills the hook's `cwd` with the folder kept from an earlier `cd` (to check in the trial);
+  - Windows 8.3 / trailing-dot behaviour when writing.
+- **Evidence:** the new test file fails on the parent hook (219 subtests at round 3, more after); 866 tests OK; node
+  16/16.

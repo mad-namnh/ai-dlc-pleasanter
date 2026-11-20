@@ -220,7 +220,12 @@ stg always asks.
   lifecycle skill picks the phase and the skill.
 - **The model is fixed per project** (`.claude/settings.json`, `opus`); switching with `/model` is denied on purpose:
   the skills were evaluated on that model.
-- **Hooks you will see:** an edit under `releases/`, `gates/`, `ops/log/` or `.pls/` is denied; a command with
+- **Hooks you will see:** an edit under `releases/`, `gates/`, `ops/log/` or `.pls/` is denied; in the shell, a
+  command that names them runs only when it is read-only (`cat`, `ls`, `grep`, `jq`, `git add / commit / log` …),
+  `git reset --hard` and `git clean -f` are denied, and a command that names keys in `.pls/` is denied (site exports
+  in `.pls/exports/` may be read). This stops mistakes; it is not a security boundary (that is Claude Code's sandbox in
+  WSL2, planned before real customer projects, TD-76); the agent may write `releases/<R>/diff-report.md`, `approvals.md` and
+  `g3-verification.md`; a command with
   `--yes`, and a command that records your decision (`gate`, `profile set`, `review`, `jobs-verified`,
   `refs --keep/--ref`, any `--quote`), asks you first: allow it only if the name and the words are yours; after a
   config edit, lint findings appear; at the end of a turn, `pls check` findings appear; at session start, a note if
