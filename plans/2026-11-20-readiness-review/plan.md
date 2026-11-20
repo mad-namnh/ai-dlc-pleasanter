@@ -58,7 +58,7 @@ done first.
 | 2 | F-03 hooks reported missing/outdated by status and skills check; skills sync installs hooks; `hook check`; F-13 missing CLAUDE.md / launcher | done |
 | 3 | F-04 hook: shell allow-list near records, keys denied, agent release files writable; guardrail only (TD-76, TD-77) | done |
 | 4 | stg writes (apply, bootstrap, migrate, test --release) refuse gate records not matching the upstream; CODEOWNERS template (two owners); visibility, not review | done |
-| 5 | TD-29 patch rewritten (Nam applies) | todo |
+| 5 | TD-29 patch rewritten: deny keys and pls-written files, ask before recorded decisions, no allow rules (Nam applies) | patch ready |
 | 6 | F-07 + F-13 docs and status fixes; F-02 owner check step | todo |
 | 7 | ADR-0014 rows, ADR-0008 Accepted, TB-14 server, TD-17/29/35 rows | todo |
 | 8 | P4 0.10 eval k=3 | todo |
