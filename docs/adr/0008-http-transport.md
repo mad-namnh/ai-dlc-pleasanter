@@ -1,8 +1,8 @@
 # ADR-0008: HTTP transport with local connections (no browser in the loop)
 
-- **Status:** Proposed — implemented in `pls` 0.5 (`tools/pls/pls_http.py`). First real run on dev (2026-11-05, Nam's terminal): connection, export of keys from environment variables and the 総務 test suite work; fixes from that run: BOM in `connections.json` (PowerShell 5), numbers compared by value. Multi-user role run deferred (demo stage)
+- **Status:** Accepted (2026-11-20, Nam: "Accept theo khuyến nghị (Recommended)" — with ADR-0021 for setup and key files) — implemented in `pls` 0.5 (`tools/pls/pls_http.py`). First real run on dev (2026-11-05, Nam's terminal): connection, export of keys from environment variables and the 総務 test suite work; fixes from that run: BOM in `connections.json` (PowerShell 5), numbers compared by value. Multi-user role run deferred (demo stage)
 - **Date:** 2026-11-05
-- **Related:** ADR-0003 (production deploy), ADR-0005 (secrets), TD-11, TD-13, slice-03 lessons 3–4
+- **Related:** ADR-0003 (production deploy), ADR-0005 (secrets), TD-11, TD-13, slice-03 lessons 3–4; ADR-0024 (Accepted 2026-11-12: on dev, while a `dev-writes on` record is in force, its standing permission takes the place of the typed release id)
 
 ## Context
 

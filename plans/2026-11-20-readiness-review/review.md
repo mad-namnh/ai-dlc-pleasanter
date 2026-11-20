@@ -113,3 +113,25 @@ fixes, 2 Low findings, both fixed:
 
 Evidence: the new status assertion fails on the parent copy; 876 tests OK; node 16/16. Not verified: a new developer
 following the golden path end to end (trial phase 10).
+
+## Item 7 — ADR-0014 accepted for demo, ADR-0008 Accepted, TD-17/29/35
+
+Reviewer: `pls-x-reviewer`, opus, effort high. Working tree against `5e9ad04`.
+
+**Round 1: accept with fixes.**
+- H-1: rows read as accepted for `cstg` too. Fixed: "`demo` only, `cstg` not decided", with Nam's words in every row.
+- M-1 to M-4: the amendment and TD-17 overstated the controls. Fixed:
+  - CODEOWNERS names are placeholders;
+  - review happens after the write and is not required;
+  - limits for a local-folder remote and a force-pushed branch;
+  - the hook fails open;
+  - TB-14 quotes Nam only and marks the stg check as not verified.
+- M-5: stale references in ADR-0021 and ADR-0024. Fixed.
+- L-1 to L-3: fixed or noted. L-2 is for Nam: the amendment form also covers TB-1, TB-12 and TB-14.
+
+**Round 2: accept with fixes.**
+- N-1 Medium: the round-1 fix had edited ADR-0008's Decision section, a stop point. Reverted; the pointer to ADR-0024 is
+  now on the Related line, so ADR-0008's Decision text is as Nam accepted it.
+- N-2 to N-5 Low: fixed.
+
+Evidence: 876 tests OK.
