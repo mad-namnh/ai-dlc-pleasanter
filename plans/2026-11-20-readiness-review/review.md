@@ -103,3 +103,13 @@ Evidence:
 - New tests fail on the parent by assertion.
 - 876 tests OK; node 16/16.
 - Not verified: GitHub's Code Owners rules (no network).
+
+## Item 6 — F-07 docs, F-13 counts, F-02 owner check in the golden path
+
+Reviewer: `pls-x-reviewer`, sonnet, effort medium (Standard). Working tree against `866153c`. Verdict: accept with
+fixes, 2 Low findings, both fixed:
+- "KB D16" removed;
+- clearer link text to the shared-remote bullet.
+
+Evidence: the new status assertion fails on the parent copy; 876 tests OK; node 16/16. Not verified: a new developer
+following the golden path end to end (trial phase 10).

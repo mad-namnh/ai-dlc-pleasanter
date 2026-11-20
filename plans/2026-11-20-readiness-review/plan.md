@@ -59,7 +59,7 @@ done first.
 | 3 | F-04 hook: shell allow-list near records, keys denied, agent release files writable; guardrail only (TD-76, TD-77) | done |
 | 4 | stg writes (apply, bootstrap, migrate, test --release) refuse gate records not matching the upstream; CODEOWNERS template (two owners); visibility, not review | done |
 | 5 | TD-29 patch rewritten: deny keys and pls-written files, ask before recorded decisions, no allow rules (Nam applies) | patch ready |
-| 6 | F-07 + F-13 docs and status fixes; F-02 owner check step | todo |
+| 6 | F-07 docs (test --site, key file doc, plain golden path, connection block), F-13 per-item counts, F-02 owner check step | done |
 | 7 | ADR-0014 rows, ADR-0008 Accepted, TB-14 server, TD-17/29/35 rows | todo |
 | 8 | P4 0.10 eval k=3 | todo |
 | 9 | Re-score; Nam tags v0.3.2 (F-11) | todo |

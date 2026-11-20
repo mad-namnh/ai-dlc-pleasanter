@@ -345,7 +345,7 @@ Run in the project folder as `python pls.py <command>`. Read-only commands are s
 | Create sites for a new app / sandbox | `bootstrap B-…` | **yes** (asks) |
 | Your sandbox | `sandbox create` · `sandbox sync --name <you>` · `sandbox drop` | sync: **yes** |
 | UI edits back to git | `harvest --env <e> --site <s>` | no |
-| Tests | `test <spec> --env <e> [--release R-…]` | records only as the spec says |
+| Tests | `test <spec> --env <e> --site <s> [--release R-…]` | records only as the spec says |
 | Coverage REQ → DES → config → tests | `coverage [--env <e>]` | no |
 | Record a gate | `gate G1|G2|G3|G4 --approver <name> --quote "<words>" …` | no |
 | Project profile | `profile set <field> … --approver … --quote …` | no |

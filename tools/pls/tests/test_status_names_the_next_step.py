@@ -177,7 +177,7 @@ class StatusTest(unittest.TestCase):
         self.gate("G1", ["REQ-001", "REQ-002", "REQ-003"])
         text = self.status()
         self.assertIn("REQ-001 … REQ-003 (3)", text)
-        self.assertIn("G1 approved, no DES names it", text)
+        self.assertIn("REQ-001 … REQ-003 (3)    each: G1 approved, no DES names it", text)   # per item, not in total
         (self.r / "traceability.json").write_text(json.dumps({f"REQ-00{n}": {"design": ["DES-001"]} for n in (1, 2, 3)}),
                                                   encoding="utf-8")
         self.assertNotIn("no DES names it", self.status())

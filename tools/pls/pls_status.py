@@ -261,7 +261,8 @@ def render(state: dict) -> str:
                 groups.append([x])
         for g in groups:
             name = g[0]["item"] if len(g) == 1 else f"{g[0]['item']} … {g[-1]['item']} ({len(g)})"
-            lines.append(f"  {g[0]['phase']:<10} {name:<24} {g[0]['state']}")
+            shown = g[0]['state'] if len(g) == 1 else f"each: {g[0]['state']}"   # (4) items, 1 finding each
+            lines.append(f"  {g[0]['phase']:<10} {name:<24} {shown}")
         lines.append(f"Next: {items[0]['next']}")
     for s in state.get("sandboxes") or []:
         name = s[4:] if s.startswith("dev-") else s
