@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pls  # noqa: E402
+from person_at_terminal import setUpModule, tearDownModule  # noqa: E402,F401 — the person confirms each decision
 
 ENVS = {"managed_sites": ["a"], "envs": {
     "dev": {"role": "dev", "sites": {"a": {"id": 101, "title": "dev_A"}, "b": {"id": 102, "title": "dev_B"}},

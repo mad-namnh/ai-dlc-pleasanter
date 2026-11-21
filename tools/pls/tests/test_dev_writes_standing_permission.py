@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pls  # noqa: E402
+from person_at_terminal import setUpModule, tearDownModule, types_the_confirmation  # noqa: E402,F401 — the person confirms each decision
 import pls_profile_records as PR  # noqa: E402
 import test_http as TH  # noqa: E402
 import test_apply_recovery_and_readback as TR  # noqa: E402
@@ -154,6 +155,7 @@ class StandingPermissionTest(unittest.TestCase):
         self.assertEqual(run["status"], "migrated")
         self.assertTrue(run["confirmed"].startswith("standing permission (gates/profile/"), run)
 
+    @types_the_confirmation          # stg: the person types the id; --yes is for dev only
     def test_a_partial_stg_bootstrap_is_resumed_under_the_same_g4(self):
         import pls_gate as GT
         import test_gate as TG
@@ -171,13 +173,13 @@ class StandingPermissionTest(unittest.TestCase):
         conns["stg"].update(url=self.url, timeout=1)
         (self.r / ".pls/connections.json").write_text(json.dumps(conns), encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(pls.main(["bootstrap", "B-1", "--yes"]), 1)
+            self.assertEqual(pls.main(["bootstrap", "B-1"]), 1)
             self.fake.hang_on = None
             self.assertEqual(pls.main(["bind", "--env", "stg", "--release", "B-1", "--created",
                                        f"x1={max(self.fake.sites)}"]), 0)
-            self.assertEqual(pls.main(["bootstrap", "B-1", "--yes"]), 0)                 # same G4, nothing re-approved
+            self.assertEqual(pls.main(["bootstrap", "B-1"]), 0)                 # same G4, nothing re-approved
         runs = json.loads((d / "bootstrap-log.json").read_text(encoding="utf-8"))["runs"]
-        self.assertEqual([x["confirmed"] for x in runs], ["--yes", "--yes"])
+        self.assertEqual([x["confirmed"] for x in runs], ["typed at a terminal", "typed at a terminal"])
 
     def test_only_apply_bootstrap_and_migrate_call_the_standing_permission(self):
         import re

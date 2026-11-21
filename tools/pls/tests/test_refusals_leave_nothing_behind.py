@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pls  # noqa: E402
+from person_at_terminal import setUpModule, tearDownModule  # noqa: E402,F401 — the person confirms each decision
 import pls_http as H  # noqa: E402
 import pls_side_effects as SE  # noqa: E402
 import test_http as TH  # noqa: E402

@@ -9,6 +9,7 @@ import subprocess
 import unittest
 
 import pls
+from person_at_terminal import setUpModule, tearDownModule  # noqa: E402,F401 — the person confirms each decision
 import pls_secret_fields as SF
 import test_http as TH
 import test_pls as TP

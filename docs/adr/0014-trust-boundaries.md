@@ -71,6 +71,23 @@ Rows changed by the readiness-review batch (`plans/2026-11-20-readiness-review/`
 - **TB-12.** Unchanged in substance: the hook guardrail above also stops injected instructions that write records or read keys in plain forms, not in every form (TD-76).
 - **TB-14.** MADLAB stg has moved to another server (Nam, 2026-11-20: "Đã chuyển sang server khác"). Developers are expected to have no account there — not verified until the owner runs `pls http-check --env stg` with a developer's key (golden path §3). Once that check passes, "on MADLAB, stg runs on the same server" and "such a user also gets the group's rights on stg" no longer hold. Pending for this row: `plans/2026-11-13-td-24-remove-test-users/proposed-adr-0014.patch` (`pls test-users --remove` deletes the users and so their group memberships — the row's "never removing a member" is not true for that command); the patch no longer applies as written because its context lines say `pending` — for Nam.
 
+## Amendment 2026-11-21 (readiness re-score)
+
+The re-score of 2026-11-21 (`plans/2026-11-20-readiness-review/rescore-2026-11-21.md`, N-01, N-05) showed the
+pre hook got around by quoting and shell variables (`g''ate`, `--q''uote`, `--y""es`): a gate record was written in a
+scratch copy with no hook answer, and `--yes` was accepted for stg. Nam, AskUserQuestion 2026-11-21: N-01 "Bắt gõ ở
+terminal (Recommended)", N-05 "Cấm --yes trên stg (Recommended)". The rows' Decision text above is unchanged; these
+controls are added:
+
+- **TB-2.** `pls gate`, `profile set`, `review`, `jobs-verified` and `refs --keep/--ref` write a record only when the
+  person named in it types their name at an interactive terminal (`pls_person`); piped input and an agent's shell tool
+  are refused, and `pls` prints the command for the person to run. This holds whatever spelling reached `pls`, so the
+  hook is no longer the control for I4. Limit: a program that gives `pls` a pseudo-terminal (`script`, `winpty`,
+  `expect`, `pty.spawn`) can type for an agent; the pre hook asks before such programs (denies when nobody can be
+  asked) — a text rule, so the person's permission mode and allow rules decide the rest.
+- **TB-2 / TB-3.** `--yes` is refused outside dev (`apply`, `bootstrap`, `migrate`, and `test` without `--release`):
+  a write to stg is always confirmed by the person typing the release id (or the environment name) at a terminal.
+
 ## Consequences
 
 - Easier: the review can classify each gap as an accepted boundary (with this ADR) or a finding; every row names its missing controls, so acceptance never records false assurance.

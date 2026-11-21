@@ -7,6 +7,14 @@ Each entry: what changes for a project, and what a project must do after `pls sk
 
 ## Unreleased
 
+- **Decisions are typed by the person (breaking for the agent's workflow):** `pls gate`, `profile set`, `review`,
+  `jobs-verified` and `refs --keep/--ref` record only when the person named in the command types their name at an
+  interactive terminal; from a pipe or an agent's shell they are refused with the command to hand over. The agent now
+  fills in the command and the person runs it. The pre hook also asks before programs that run another in a
+  pseudo-terminal (`script`, `winpty`, `expect`, `pty.spawn`).
+- **No `--yes` outside dev:** `apply`, `bootstrap`, `migrate` and `pls test` (without `--release`) refuse `--yes` on
+  stg; the person types the release id (or the environment name). Skills updated: `pls-x-lifecycle` 0.34,
+  `pls-p5-release-manager` 0.14, `pls-p3-config-builder` 0.13, `pls-x-onboarding` 0.10, `pls-x-spec-recovery` 0.6.
 - **Recorded decisions ask the person:** the project's pre hook now asks before `pls gate`, `profile set`,
   `review`, `jobs-verified`, `refs --keep/--ref` and any command with `--quote`, and denies them when permissions are
   bypassed.

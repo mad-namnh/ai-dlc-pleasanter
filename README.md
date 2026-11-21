@@ -30,7 +30,7 @@ flowchart LR
 ```
 
 Every phase ends with a deterministic check (`pls check`, `lint`, `coverage`, `release-plan`); every gate is a record
-made only from a person's own words (`pls gate … --quote`).
+made only from a person's own words (`pls gate … --quote`), which that person types into `pls` at their own terminal.
 
 **Current release: [`v0.3.1`](CHANGELOG.md)** — use tags only, never a branch, in a project.
 
@@ -209,14 +209,17 @@ flowchart TD
 | **G3** | approve the verification | your words | `pls gate G3 --approver <you> --env stg --release R-… --item DES-… --quote …` |
 | **P5 (stg)** | the owner releases — [§8](#8-release-to-stg-owner) | — | — |
 
-**How approvals work.** A gate is recorded only from a person's own words (`--quote`). The agent never approves and
+**How approvals work.** A gate is recorded only from a person's own words (`--quote`), and only when that person runs
+the command at their own terminal and types their name when `pls` asks. The agent fills in the command (your name,
+your words) and hands it to you; from the agent's shell `pls` refuses it ("no terminal to type the confirmation").
+The same holds for `profile set`, `review`, `jobs-verified` and `refs --keep / --ref`. The agent never approves and
 never writes a gate record by hand. `pls gate G1` / `G2` / `G3` refuse while `pls check` reports a finding for that item,
 unless the approver accepts the findings in their own words (`--accept-findings "<reason>"`).
 
-**Writes need you.** `bootstrap`, `apply` and `migrate` ask you to type the release id. Alternatives: run the command
-yourself; tell the agent "you may use `--yes` for dev-`<you>` in this session"; or, for dev or your sandbox only, record
-a standing permission once: `pls profile set dev-writes on --env dev-<you> --approver <you> --quote "<your words>"`.
-stg always asks.
+**Writes need you.** `bootstrap`, `apply` and `migrate` ask you to type the release id. Alternatives, for dev and your
+sandbox only: tell the agent "you may use `--yes` for dev-`<you>` in this session"; or record a standing permission
+once: `pls profile set dev-writes on --env dev-<you> --approver <you> --quote "<your words>"`. stg always asks: `pls`
+refuses `--yes` outside dev, so the person types the release id there.
 
 ## 7. Working with Claude Code
 
@@ -232,8 +235,10 @@ stg always asks.
   in `.pls/exports/` may be read). This stops mistakes; it is not a security boundary (that is Claude Code's sandbox in
   WSL2, planned before real customer projects, TD-76); the agent may write `releases/<R>/diff-report.md`, `approvals.md` and
   `g3-verification.md`; a command with
-  `--yes`, and a command that records your decision (`gate`, `profile set`, `review`, `jobs-verified`,
-  `refs --keep/--ref`, any `--quote`), asks you first: allow it only if the name and the words are yours; after a
+  `--yes`, a command that records your decision (`gate`, `profile set`, `review`, `jobs-verified`,
+  `refs --keep/--ref`, any `--quote`) and a program that runs another in a pseudo-terminal (`script`, `winpty`,
+  `expect`) ask you first — `pls` itself refuses decision records and stg writes unless you type at your terminal, so
+  the hook only spares the agent a refused call; after a
   config edit, lint findings appear; at the end of a turn, `pls check` findings appear; at session start, a note if
   the framework is not the pinned version or the drift job found something.
 - **When the agent asks a question**, answer it. Questions for the customer are written in Japanese in

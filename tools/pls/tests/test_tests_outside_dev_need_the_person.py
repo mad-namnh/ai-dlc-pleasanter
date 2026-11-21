@@ -91,7 +91,7 @@ class TestsOutsideDev(unittest.TestCase):
             self.assertEqual(pls.main(TEST + ["--release", "R-1"]), 2)
         self.assertEqual(self.sent(n), [])
 
-    def test_the_environment_name_typed_at_a_terminal_or_yes_allows_them(self):
+    def test_the_environment_name_typed_at_a_terminal_allows_them_and_yes_does_not(self):
         self.stg()
         self.spec()
         n = len(self.fake.calls)
@@ -102,9 +102,9 @@ class TestsOutsideDev(unittest.TestCase):
             self.assertEqual(pls.main(TEST), 0)
         self.assertTrue(self.sent(n))
         n = len(self.fake.calls)
-        with piped(""):
-            self.assertEqual(pls.main(TEST + ["--yes"]), 0)
-        self.assertTrue(self.sent(n))
+        with piped(""):                       # outside dev --yes is refused: the person types it (re-score N-05)
+            self.assertEqual(pls.main(TEST + ["--yes"]), 1)
+        self.assertEqual(self.sent(n), [])
 
     def test_read_only_tests_on_stg_and_writing_tests_on_dev_ask_nothing(self):
         self.stg()

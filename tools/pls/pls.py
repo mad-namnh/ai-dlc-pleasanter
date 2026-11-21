@@ -87,6 +87,7 @@ import pls_merge as MG                                      # noqa: E402 — sem
 import pls_kbverify as KV                                   # noqa: E402 — executable KB verification (BR8)
 import pls_kbverify_guarded as KG                           # noqa: E402 — script and test-user probes (ADR-0025)
 import pls_gate as GT                                       # noqa: E402 — gate decisions as records (I4)
+import pls_person as PP                                     # noqa: E402 — the person's typed confirmation (I4)
 import pls_phase_check as PC                                # noqa: E402 — phase outputs complete (ADR-0029 B)
 import pls_des_agreement as DA                              # noqa: E402 — built change vs its DES (ADR-0029 B)
 import pls_hooks as HK                                      # noqa: E402 — Claude Code hooks of a project (ADR-0029 C)
@@ -3285,14 +3286,11 @@ def _confirm(release: str, yes: bool, what: str, token: str = "the release id") 
     if yes:
         return True
     print(what)
-    if not sys.stdin or not sys.stdin.isatty():
+    typed = PP.typed(f"type {token} to confirm ({release}): ")
+    if typed is None:
         print("not confirmed — nothing written (no terminal to type the confirmation: a person runs this command "
               "in a terminal, or passes --yes themselves)")
         return False
-    try:
-        typed = input(f"type {token} to confirm ({release}): ").strip()
-    except EOFError:
-        typed = ""
     if typed != release:
         print("not confirmed — nothing written")
         return False
@@ -3305,8 +3303,14 @@ STANDING_PERMISSION_COMMANDS = ("apply", "bootstrap", "migrate")      # ADR-0024
 def _confirm_write(r: Path, cmd: str, env: str, release: str, yes: bool, what: str) -> str | None:
     """How a write to `env` is confirmed, or None when it is not: --yes (on the person's instruction), the standing
     permission for dev writes recorded in the person's words (ADR-0024: apply / bootstrap / migrate on role dev
-    only), or the release id typed at a terminal. The result goes into the release records."""
+    only), or the release id typed at a terminal. The result goes into the release records. Outside dev `--yes` is
+    refused: a stg write is always typed by the person (Nam, 2026-11-21; re-score N-05)."""
     if yes:
+        role = env_conf(r, env).get("role")
+        if role != "dev":
+            print(f"not confirmed — nothing written: --yes is for dev only; {env} has role {role!r}, where the person "
+                  f"runs `pls {cmd} {release}` in their own terminal and types the release id")
+            return None
         return "--yes"
     rec = PR.dev_writes(r, env) if cmd in STANDING_PERMISSION_COMMANDS else None
     if rec:
@@ -3744,7 +3748,11 @@ def http_cmd(r: Path, a) -> int:
                     if target != a.env:
                         raise H.TransportError(f"{a.release} is a release for {target!r}, not {a.env!r} — its G4 does not "
                                                f"cover tests in {a.env}")
-                elif not _confirm(a.env, a.yes, f"{len(specs)} test(s) create, change or delete records in {a.env} "
+                elif a.yes:                    # outside dev the person types it (re-score N-05)
+                    print(f"not confirmed — nothing written: --yes is for dev only; without --release <R> (its G4) "
+                          f"the person runs this test in their own terminal and types {a.env}")
+                    return 1
+                elif not _confirm(a.env, False, f"{len(specs)} test(s) create, change or delete records in {a.env} "
                                                 f"({conn['url']}); no --release with a G4 approval was named",
                                   token="the environment name"):
                     return 1
@@ -4293,14 +4301,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--site", action="append", required=True)
     s = sp.add_parser("apply", help="apply a planned release over HTTP, then export and mark-applied")
     s.add_argument("release")
-    s.add_argument("--yes", action="store_true", help="skip typing the release id (only when the person asks for it)")
+    s.add_argument("--yes", action="store_true", help="dev only: skip typing the release id when the person asks for it (refused outside dev)")
     s = sp.add_parser("migrate", help="run the data migrations of a planned release over HTTP (bulkupsert, ADR-0004), before apply")
     s.add_argument("release")
     s.add_argument("--rollback", action="store_true", help="send each migration's rollback.data (prepared by a person from backup/)")
-    s.add_argument("--yes", action="store_true", help="skip typing the release id (only when the person asks for it)")
+    s.add_argument("--yes", action="store_true", help="dev only: skip typing the release id when the person asks for it (refused outside dev)")
     s = sp.add_parser("bootstrap", help="create the sites of a bootstrap plan over HTTP, then bind (ADR-0007)")
     s.add_argument("release")
-    s.add_argument("--yes", action="store_true")
+    s.add_argument("--yes", action="store_true", help="dev only: skip typing the bootstrap id when the person asks for it (refused outside dev)")
     s.add_argument("--absent", action="append", metavar="SITE",
                    help="a person checked that SITE (no answer in the last run) was not created; create it again")
     s = sp.add_parser("test", help="run test specs over HTTP; each spec's as_key picks the role's key")
@@ -4311,7 +4319,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--var", action="append", default=[], metavar="NAME=VALUE", help="fixture for spec vars (e.g. e=<record id>)")
     s.add_argument("--release", help="outside dev: the release under test; its recorded G4 approval allows tests that change records")
     s.add_argument("--yes", action="store_true",
-                   help="outside dev without --release: skip typing the environment name (only when the person asks for it)")
+                   help="refused outside dev: there the person types the environment name, or names --release <R> with its G4")
     s = sp.add_parser("kb-verify", help="run the KB probes on a dev environment (creates probe sites in values.kb_probe_parent)")
     s.add_argument("--env", required=True)
     s.add_argument("--yes", action="store_true", help="skip the typed confirmation (only when the person allowed it)")
@@ -4489,6 +4497,12 @@ def _main(argv=None) -> int:
                   "or fill environments.json and .pls/connections.json by hand")
         return 0
     r = root()
+    who = PP.decision(a)
+    if who:                                     # a decision record: the person types at their own terminal (I4)
+        why = PP.confirm(who, PP.summary(a), "your name as it is recorded")
+        if why:
+            raise Fail(f"{why} — nothing recorded. A decision is recorded only by the person who made it, typing at "
+                       f"their own terminal (I4); hand them the command:\n  {PP.command_line(list(argv or sys.argv[1:]))}")
     try:
         SX.load_literal(r)
     except ValueError as ex:

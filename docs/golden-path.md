@@ -27,6 +27,10 @@ Operators or an environment's `role`.
 
 ## 2. A change request, in your sandbox
 
+Every `pls gate`, `pls review`, `pls profile set` and `pls jobs-verified` below is run by the person named in it, in
+their own terminal: `pls` asks them to type their name and refuses the command from the agent's shell. The agent fills
+in the command with their words and hands it over.
+
 | Step | What happens | Command that records it | Who |
 |---|---|---|---|
 | Start | a new Claude Code session in the project; the lifecycle skill runs `pls skills check` and `pls status` | — | dev |

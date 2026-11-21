@@ -14,7 +14,10 @@ the Claude Code documentation, code.claude.com/docs/en/hooks, 2026-11-16 — see
   person, who allows it only when they told the agent to use `--yes` for that target (CLAUDE.md Mandatory 1); for a
   Bash command that records a person's decision (`pls gate`, `profile set`, `review`, `jobs-verified`, `refs --keep /
   --ref`, any `--quote`) it also answers `"ask"`, so the person sees the name and the words before the record exists
-  (I4, ADR-0014 TB-2); both are denied when permissions are bypassed (nobody would be asked);
+  (I4, ADR-0014 TB-2); a command that gives a program a pseudo-terminal (`script`, `winpty`, `expect`, `pty.spawn`)
+  is asked too, since `pls` takes a typed confirmation only from a terminal (`pls_person`); all three are denied when
+  permissions are bypassed (nobody would be asked). Since 2026-11-21 `pls` itself refuses a decision record unless the
+  person types their name at a terminal, so the recording rule here only spares the agent a refused call;
 - post (PostToolUse, Edit|Write): after an edit under `config/<site>/`, runs `pls lint` and returns the issues of that
   site next to the tool result (`decision: "block"` + `reason`; the edit itself stays);
 - stop (Stop): runs `pls check p1` and `p2` and shows the findings to the person (`systemMessage`); it never keeps the
@@ -60,6 +63,10 @@ _SUBCMD = r"""(?:pls\.py|pls)["']?\s+(?:-\S+\s+)*"""
 RECORDS = re.compile(_SUBCMD + r"""(?:gate|review|jobs-verified|profile\s+set)(?=$|[\s;&|)])""", re.IGNORECASE)
 REFS_DECISION = re.compile(_SUBCMD + r"""refs\b.*?\s--(?:k|ke|kee|keep|r|re|ref)(?=$|[\s=;&|)])""", re.IGNORECASE)
 QUOTE = re.compile(r"""(?:^|\s)["']?--q(?:u|uo|uot|uote)?["']?(?=$|[\s=;&|)])""")
+# programs that give a command a pseudo-terminal, so that text can be typed into it as if by a person: `pls` takes a
+# typed confirmation only from a terminal (pls_person), and these would let an agent type it
+PTY = re.compile(r"""(?:^|[;&|(`]|\$\()\s*(?:sudo\s+)?(?:script|winpty|expect|unbuffer|empty|socat)(?=$|[\s;&|)])"""
+                 r"""|\b(?:import\s+pty|pty\.spawn|pexpect|openpty|forkpty)\b""", re.IGNORECASE)
 HOOK_CMD = 'python "${CLAUDE_PROJECT_DIR}/pls.py" hook '
 
 SETTINGS = {
@@ -118,6 +125,13 @@ def pre(root: Path, event: dict) -> dict | None:
                                "person to run it themselves (CLAUDE.md, Mandatory 1)")
             return _answer("ask","pls with --yes skips its typed confirmation: allow only if you told the agent to "
                            "use --yes for this target (CLAUDE.md, Mandatory 1); otherwise deny and run it yourself")
+        if PTY.search(cmd):
+            if event.get("permission_mode") in ("bypassPermissions", "dontAsk"):   # nobody would be asked
+                return _answer("deny", "this command runs a program in a pseudo-terminal, where it can type a "
+                               "confirmation that only a person may type (I4): the person runs it themselves")
+            return _answer("ask", "this command runs a program in a pseudo-terminal, where text can be typed into it "
+                           "as if by a person — pls takes decisions and writes outside dev only from a person typing "
+                           "at a terminal: allow only if you know why the agent needs it (I4)")
         # no exemption for -h / --help: a help word elsewhere in the line (inside a quote, after `#`, in another
         # command) would silence a real record; asking before a help call costs the person one click
         if RUNS_PLS.search(cmd) and (

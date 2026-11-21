@@ -14,6 +14,7 @@ HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[1]))
 sys.path.insert(0, str(HERE.parent))
 import pls  # noqa: E402
+from person_at_terminal import setUpModule, tearDownModule, types_the_confirmation  # noqa: E402,F401 — the person confirms each decision
 import pls_gate as GT  # noqa: E402
 import test_http as TH  # noqa: E402
 
@@ -163,16 +164,30 @@ class StgWriteTest(unittest.TestCase):
     def writes(self, n):
         return [p for p, _ in self.fake.calls[n:] if re.search(r"/(updatesite|createsite)$", p)]
 
+    @types_the_confirmation          # stg: the person types the id; --yes is for dev only
     def test_apply_to_stg_needs_g4_of_that_release(self):
         self.stg()
         n = len(self.fake.calls)
-        self.assertEqual(pls.main(["apply", "R-20261108-01", "--yes"]), 2)
+        self.assertEqual(pls.main(["apply", "R-20261108-01"]), 2)
         GT.record(self.r, "G4", "approved", "Nam", "G4 approved", [], ["R-20261108-02"], "2026-11-08")   # another release
-        self.assertEqual(pls.main(["apply", "R-20261108-01", "--yes"]), 2)
+        self.assertEqual(pls.main(["apply", "R-20261108-01"]), 2)
         self.assertEqual(self.writes(n), [])
         GT.record(self.r, "G4", "approved", "Nam", "G4 approved, apply", [], ["R-20261108-01"], "2026-11-08")
-        pls.main(["apply", "R-20261108-01", "--yes"])
+        pls.main(["apply", "R-20261108-01"])
         self.assertTrue(self.writes(n))
+
+    def test_yes_is_refused_on_stg_even_with_its_g4(self):
+        # an agent could pass --yes in a spelling the hook does not see (re-score N-05): pls refuses it outside dev
+        self.stg()
+        GT.record(self.r, "G4", "approved", "Nam", "G4 approved, apply", [], ["R-20261108-01"], "2026-11-08")
+        n, out = len(self.fake.calls), io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(pls.main(["apply", "R-20261108-01", "--yes"]), 1)
+            for cmd in ("migrate", "bootstrap"):
+                self.assertIsNone(pls._confirm_write(self.r, cmd, "stg", "R-20261108-01", True, "x"))
+        self.assertEqual(self.writes(n), [])
+        self.assertIn("--yes is for dev only; stg has role 'stg'", out.getvalue())
+        self.assertEqual(pls._confirm_write(self.r, "apply", "dev", "R-1", True, "x"), "--yes")   # dev keeps it
 
     def test_apply_to_stg_refuses_records_not_shared_before_anything_is_written(self):
         self.stg()
@@ -186,6 +201,7 @@ class StgWriteTest(unittest.TestCase):
         plan = json.loads((self.r / "releases/R-20261108-01/plan.json").read_text(encoding="utf-8"))
         self.assertEqual(plan["status"], "planned")                  # refused before the run started
 
+    @types_the_confirmation          # stg: the person types the id; --yes is for dev only
     def test_bootstrap_on_stg_needs_g4_naming_it(self):
         self.stg()
         b = self.r / "releases/B-20261108-stg"
@@ -198,15 +214,15 @@ class StgWriteTest(unittest.TestCase):
                                                       "payload": {"Title": "stg_X1", "ReferenceType": "Results", "SiteSettings": {}}}]}),
                                           encoding="utf-8")
         n = len(self.fake.calls)
-        self.assertEqual(pls.main(["bootstrap", "B-20261108-stg", "--yes"]), 2)
+        self.assertEqual(pls.main(["bootstrap", "B-20261108-stg"]), 2)
         self.assertEqual(self.writes(n), [])
         GT.record(self.r, "G4", "approved", "Nam", "G4 approved", [], ["R-20261108-01", "B-20261108-stg"], "2026-11-08")
         with mock.patch("pls_records_shared.problem", return_value="1 commit(s) with gate records are not on "
                                                                      "origin/main yet"):
-            self.assertEqual(pls.main(["bootstrap", "B-20261108-stg", "--yes"]), 2)   # G4, but records not shared
+            self.assertEqual(pls.main(["bootstrap", "B-20261108-stg"]), 2)   # G4, but records not shared
         self.assertEqual(self.writes(n), [])
         self.assertFalse((self.r / "releases/B-20261108-stg/bootstrap-log.json").exists())
-        pls.main(["bootstrap", "B-20261108-stg", "--yes"])
+        pls.main(["bootstrap", "B-20261108-stg"])
         self.assertTrue(self.writes(n))
 
     def test_dev_needs_no_gate(self):
