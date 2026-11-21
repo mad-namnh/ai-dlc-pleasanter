@@ -3,11 +3,13 @@
 A decision record (`gate`, `profile set`, `review`, `jobs-verified`, `refs --keep/--ref`) and a write outside dev count
 only when a person types the confirmation at an interactive terminal. An agent's shell tool has no terminal on stdin,
 and text piped into stdin is not a person, so neither can stand in for the typing — however the command line was
-spelled. This is what makes the person's approval independent of the project hook, which matches command text only
-and can be got around (readiness re-score 2026-11-21, N-01).
+spelled (readiness re-score 2026-11-21, N-01).
 
-Limit: a program that creates a pseudo-terminal (`script`, `winpty`, `expect`) can still type for an agent; the
-project hook asks before such programs, and the person's own permission settings decide the rest.
+Limit — not a security boundary: the agent runs as the person's OS user, so a program it writes can type into a
+console (pseudo-terminal, console input injection) or import `pls` and replace `typed` (shown in review 2026-11-21,
+F2). This guards against mistakes and plain command lines; the project hook asks before such programs; what holds
+against them is outside the machine (no stg account for developers, the stg key out of the agent's reach, gate records
+reviewed on `main` before a stg write — ADR-0014 amendment 2026-11-21).
 """
 from __future__ import annotations
 

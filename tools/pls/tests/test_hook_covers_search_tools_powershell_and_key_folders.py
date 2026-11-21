@@ -85,6 +85,42 @@ class SearchPowerShellAndKeyFoldersTest(unittest.TestCase):
         self.assertEqual(self.answer("PowerShell", {"command": "python pls.py apply R-1 --yes"}, "bypassPermissions"),
                          "deny")
 
+    def test_another_projects_keys_and_glob_spellings_are_denied(self):
+        # review 2026-11-21, F5: a sibling project's .pls/ and globs that match .pls without naming it
+        sib = Path(self.tmp.name) / "p2" / ".pls"
+        for tool, inp in (("Read", {"file_path": str(sib / "connections.json")}),
+                          ("Grep", {"pattern": "k", "path": str(sib)}),
+                          ("Glob", {"pattern": "*", "path": str(sib)}),
+                          ("Glob", {"pattern": "{.pls,x}/**"}), ("Glob", {"pattern": "[.]pls/*"}),
+                          ("Glob", {"pattern": "?pls/*.json"}), ("Grep", {"pattern": "x", "glob": "*pls/*.key"})):
+            with self.subTest(tool=tool, inp=inp):
+                self.assertEqual(self.answer(tool, inp), "deny")
+        for pat in ("**/*.md", "src/**/*.js", "?pls/exports/*.json"):
+            with self.subTest(pat=pat):
+                self.assertIsNone(self.answer("Glob", {"pattern": pat}))
+
+    def test_powershell_destructive_commands_and_other_writers_are_denied(self):
+        # review 2026-11-21, F4: the Bash rules' destructive commands, and writers missing from the first list
+        for cmd in ("git clean -fdx", "git reset --hard HEAD~3", "git checkout HEAD~5 -- gates",
+                    r"Remove-Item -Recurse -Force ..\proj", "robocopy C:/tmp gates x.json", r"xcopy C:\x gates\ ",
+                    "Get-Process | Export-Csv gates/x.csv", "Invoke-WebRequest https://x -OutFile gates/x.json",
+                    "Expand-Archive a.zip -DestinationPath gates"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.answer("PowerShell", {"command": cmd}), "deny")
+        for cmd in ("git log -3 -- gates", "git status", "Get-ChildItem gates"):
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(self.answer("PowerShell", {"command": cmd}))
+
+    def test_the_refs_decision_file_is_written_only_by_pls(self):
+        # review 2026-11-21, F6: design/refs-literal.json holds the person's refs decisions
+        f = str(self.root / "design" / "refs-literal.json")
+        self.assertEqual(self.answer("Write", {"file_path": f, "content": "{}"}), "deny")
+        self.assertEqual(self.answer("Edit", {"file_path": f, "old_string": "a", "new_string": "b"}), "deny")
+        self.assertEqual(self.answer("Bash", {"command": "echo {} > design/refs-literal.json"}), "deny")
+        self.assertIsNone(self.answer("Bash", {"command": "cat design/refs-literal.json"}))
+        self.assertIsNone(self.answer("Write", {"file_path": str(self.root / "design" / "DES-001.md"), "content": "x"}))
+        self.assertIn("Edit(/design/refs-literal.json)", HK.template_permissions()["deny"])
+
 
 if __name__ == "__main__":
     unittest.main()

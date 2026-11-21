@@ -8,6 +8,7 @@
       "Edit(/.pls/**)",
       "Edit(/gates/**)",
       "Edit(/ops/log/**)",
+      "Edit(/design/refs-literal.json)",
       "Edit(/releases/*/plan.json)",
       "Edit(/releases/*/bootstrap.json)",
       "Edit(/releases/*/bootstrap-log.json)",

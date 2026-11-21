@@ -81,14 +81,23 @@ controls are added:
 
 - **TB-2.** `pls gate`, `profile set`, `review`, `jobs-verified` and `refs --keep/--ref` write a record only when the
   person named in it types their name at an interactive terminal (`pls_person`); piped input and an agent's shell tool
-  are refused, and `pls` prints the command for the person to run. This holds whatever spelling reached `pls`, so the
-  hook is no longer the control for I4. Limit: a program that gives `pls` a pseudo-terminal (`script`, `winpty`,
-  `expect`, `pty.spawn`) can type for an agent; the pre hook asks before such programs (denies when nobody can be
-  asked) — a text rule, so the person's permission mode and allow rules decide the rest.
+  are refused, and `pls` prints the command for the person to run. Corrected after review round 1 (2026-11-21, F2):
+  this stops mistakes and every plain spelling of the command line, **not** a program the agent writes — the review
+  wrote a G1 record by injecting console input (`WriteConsoleInputW`) and by a `python -c` that replaces
+  `pls_person.typed`; the agent runs as the person's OS user, so no check inside `pls` or the hook is a boundary. The
+  pre hook asks before pseudo-terminal and key-sending programs and direct imports of the record modules (text rules;
+  denied when nobody can be asked). The controls that hold against a program are outside the machine (Nam,
+  2026-11-21, "Kiểm soát ngoài máy (Recommended)"): developers have no stg account; the owner keeps the stg key out of
+  every agent session; a write to stg needs its gate records on the reviewed `main` of the shared remote (TB-3).
 - **TB-1 / TB-11.** The pre hook also covers Grep, Glob and PowerShell, and denies every file tool and search in the
   key folders outside the project (`~/.pls`, `PLS_PROFILE_DIR`, the folder of `PLS_CONNECTIONS`). Text rules, so a
   path built in a variable is still not seen (TD-76). Not verified in a live session: the PowerShell tool's name and
   input field (`command`).
+- **TB-3.** A write to stg (`apply`, `bootstrap`, `migrate`, record-changing `test --release`) also needs `gates/` to
+  equal `main` of the shared remote, read from the remote (`git ls-remote`) — so a G3 / G4 must be merged through a pull
+  request that a second code owner approves (branch protection and CODEOWNERS, remote settings `pls` cannot read).
+  Before the confirmation `pls` prints the remote URL and commit it checked. Limit: the remote URL is this copy's git
+  config; the person reads it at the confirmation.
 - **TB-2 / TB-3.** `--yes` is refused outside dev (`apply`, `bootstrap`, `migrate`, and `test` without `--release`):
   a write to stg is always confirmed by the person typing the release id (or the environment name) at a terminal.
 

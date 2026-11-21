@@ -1460,6 +1460,9 @@ def records_shared_or_refuse(r: Path) -> None:
     not_shared = RS.problem(r)
     if not_shared:
         raise H.TransportError(f"REFUSED: {not_shared} (ADR-0014 TB-3)")
+    line = RS.checked_against(r)                     # the person sees which remote and commit were trusted
+    if line:
+        print(line)
 
 
 def write_guard_now(r: Path, env: str, release: str, what: str = "applying") -> None:

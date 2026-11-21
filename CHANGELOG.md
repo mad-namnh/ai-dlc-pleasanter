@@ -11,7 +11,9 @@ Each entry: what changes for a project, and what a project must do after `pls sk
   `jobs-verified` and `refs --keep/--ref` record only when the person named in the command types their name at an
   interactive terminal; from a pipe or an agent's shell they are refused with the command to hand over. The agent now
   fills in the command and the person runs it. The pre hook also asks before programs that run another in a
-  pseudo-terminal (`script`, `winpty`, `expect`, `pty.spawn`).
+  pseudo-terminal or send keys (`script`, `winpty`, `expect`, `pty`, `SendKeys`, console input) and before a direct
+  import of the record modules. Neither is a security boundary against a program the agent writes (ADR-0014
+  amendment 2026-11-21).
 - **The hook covers Grep, Glob and PowerShell:** a search into `.pls/` (other than `.pls/exports/`) or into the key
   folders outside the project (`~/.pls`, `PLS_PROFILE_DIR`, the folder of `PLS_CONNECTIONS`) is denied, as is any file
   tool there; a PowerShell command follows the shell rules (keys never read; protected paths not changed). After
@@ -21,6 +23,15 @@ Each entry: what changes for a project, and what a project must do after `pls sk
   the person's own rules; `pls status` and `pls skills check` report missing ones. After upgrading: `pls skills sync`,
   commit `.claude/settings.json`.
 - **`pls status` names a missing `.github/CODEOWNERS`** (not only one that still names `@OWNER` / `@SECOND`).
+- **stg writes need the records reviewed into `main`:** `apply`, `bootstrap`, `migrate` and a record-changing
+  `test --release` on stg refuse while `gates/` differs from `main` as the shared remote has it (`git ls-remote`).
+  Merge the G3 / G4 records through a pull request a second code owner approves, `git pull`, then apply. Before the
+  confirmation `pls` prints the remote and commit it checked.
+- **The hook covers more spellings:** pseudo-terminal and key-sending programs in any position or path, Python `pty`,
+  console input APIs, direct imports of the record modules; PowerShell gets the Bash rules' destructive commands
+  (`git clean`, `git reset --hard`, …) and more writers (`robocopy`, `xcopy`, `-OutFile`, …); any project's `.pls/`
+  and globs that match `.pls` are denied; `design/refs-literal.json` is written only by `pls refs` (hook and template
+  deny rule). Text rules — a guardrail, not a boundary.
 - **No `--yes` outside dev:** `apply`, `bootstrap`, `migrate` and `pls test` (without `--release`) refuse `--yes` on
   stg; the person types the release id (or the environment name). Skills updated: `pls-x-lifecycle` 0.34,
   `pls-p5-release-manager` 0.14, `pls-p3-config-builder` 0.13, `pls-x-onboarding` 0.10, `pls-x-spec-recovery` 0.6.

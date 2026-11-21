@@ -52,12 +52,11 @@ in the command with their words and hands it over.
 
 | Step | Command | Who |
 |---|---|---|
-| Once, before the first stg release | the project on the shared remote: `git push -u origin main`, `.github/CODEOWNERS` with the owner and a second approver, `main` protected ([setup.md, A team on one project → The shared remote](setup.md#a-team-on-one-project-approvers-delegation-the-stg-key)); and with a developer's key, `pls http-check --env stg` cannot read the stg sites (stg is its own server) | owner |
+| Once, before the first stg release | the project on the shared remote: `git push -u origin main`, `.github/CODEOWNERS` with the owner and a second approver, `main` protected ([setup.md, A team on one project → The shared remote](setup.md#a-team-on-one-project-approvers-delegation-the-stg-key)); and with a developer's key, `pls http-check --env stg` cannot read the stg sites (stg is its own server); the stg key as an `env:` key whose variable is set only in a separate terminal; the stg role recorded (`pls profile set role stg --env stg …`) | owner |
 | Plan on stg (G3 recorded) | `pls export --env stg --site <s>`, `pls release-plan --env stg --release <R> --export …` | owner |
 | G4 | `pls gate G4 --approver Nam --release <R> --quote …` | owner or delegate |
-| Share the records | commit `gates/` and push the release branch — `apply` refuses records not on the remote | owner |
-| Apply | `python pls.py apply <R>` (types the id) | owner |
-| Review | merge the release branch into `main` by a pull request the second code owner reviews | owner, second approver |
+| Review the records | commit `gates/` (G3, G4) on the release branch, push it, open a pull request into `main`; the second code owner approves and merges it; `git pull` — `apply` refuses while `gates/` differs from `main` on the remote | owner, second approver |
+| Apply | `python pls.py apply <R>` in your own terminal, where the stg key is set as an environment variable (never in a file, never where Claude Code runs); check the remote and commit `pls` prints, then type the id | owner |
 | Smoke tests | `pls test … --env stg --release <R>` | owner |
 | Drift baseline | `pls export --env stg --site <s>`, then `pls drift <export> --env stg --site <s>` → 0 differences; `ops/drift/<date>-stg-baseline.md` | owner |
 

@@ -238,8 +238,10 @@ refuses `--yes` outside dev, so the person types the release id there.
   `g3-verification.md`; a command with
   `--yes`, a command that records your decision (`gate`, `profile set`, `review`, `jobs-verified`,
   `refs --keep/--ref`, any `--quote`) and a program that runs another in a pseudo-terminal (`script`, `winpty`,
-  `expect`) ask you first — `pls` itself refuses decision records and stg writes unless you type at your terminal, so
-  the hook only spares the agent a refused call; after a
+  `expect`, console key-sending) ask you first. `pls` itself also refuses decision records and stg writes unless you
+  type at your terminal. Neither is a security boundary: an agent that writes its own program can get round both
+  (the agent runs as your OS user). What holds against that is outside your machine — no stg account for developers,
+  the stg key kept out of the agent's reach, and gate records reviewed on the protected `main` (§8); after a
   config edit, lint findings appear; at the end of a turn, `pls check` findings appear; at session start, a note if
   the framework is not the pinned version or the drift job found something.
 - **When the agent asks a question**, answer it. Questions for the customer are written in Japanese in
@@ -248,7 +250,7 @@ refuses `--yes` outside dev, so the person types the release id there.
 
 ## 8. Release to stg (owner)
 
-Only the owner (or a G4 delegate with an end date) has a stg key with `allow_write`.
+Only the owner (or a G4 delegate with an end date) has a stg key with `allow_write`. **Keep that key out of every Claude Code session:** an `env:` key in `.pls/connections.json`, with the variable set only in a separate terminal where you run `pls apply` yourself — never in a file and never in the environment Claude Code starts from (an agent runs as your OS user and can read any file you can).
 
 ```mermaid
 flowchart LR
@@ -272,7 +274,7 @@ flowchart LR
 | Plan on stg (after G3) | `pls export --env stg --site <s>` per site, then `pls release-plan --env stg --release R-… --export <s>=<file> …` |
 | Report for G4 | the agent writes `releases/R-…/diff-report.md` (Japanese, business words) and `approvals.md` |
 | G4 | `pls gate G4 --approver Nam --release R-… --quote "<words>"` — binds this plan and its files; any later change needs a new G4 |
-| Share the records | commit `gates/` and push the release branch: `apply` refuses while a gate record is not committed, not pushed or not pulled; afterwards merge the branch into `main` by a pull request the second code owner reviews |
+| Share and review the records | commit `gates/` (G3 and G4) on the release branch, push it, open a pull request into `main` and have the second code owner approve and merge it; then `git pull`. `apply`, `bootstrap`, `migrate` and `test --release` on stg refuse while `gates/` differs from `main` as the remote has it (read with `git ls-remote`, not the local `origin/main`), and name the remote and commit they checked |
 | Apply | `python pls.py apply R-…` (type the id); ends with a read-back that must show 0 differences |
 | Scheduled scripts, if any | copy `releases/R-…/scheduled-scripts/` into tenant management, compare, then `pls jobs-verified R-… --by <name> --quote "…"` |
 | Smoke tests | `pls test … --env stg --release R-…` |

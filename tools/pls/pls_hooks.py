@@ -9,7 +9,7 @@ the Claude Code documentation, code.claude.com/docs/en/hooks, 2026-11-16 — see
   `PLS_PROFILE_DIR` and the folder of `PLS_CONNECTIONS`; a PowerShell command that names keys, or a protected path
   together with a cmdlet, alias or redirection that changes files (text rules, `_powershell_problem`; the tool name
   `PowerShell` is taken from the re-score of 2026-11-21, not verified in a live session); denies a file edit under the paths only `pls` writes
-  (`releases/`, `gates/`, `ops/log/`, `.pls/`; the agent's own `releases/<R>/diff-report.md`, `approvals.md` and
+  (`releases/`, `gates/`, `ops/log/`, `.pls/`, `design/refs-literal.json`; the agent's own `releases/<R>/diff-report.md`, `approvals.md` and
   `g3-verification.md` excepted), an edit of the hooks' own settings (`.claude/settings*.json`) and of the launcher
   `pls.py`, and a Read under `.pls/` (agents never read keys, CLAUDE.md); in the shell, a command that names those
   paths runs only when it is read-only, and a read of `.pls/` other than `.pls/exports/` is denied (an allow-list,
@@ -53,7 +53,7 @@ from pathlib import Path
 
 import pls_hooks_shell as SH
 
-PLS_ONLY = ("releases/", "gates/", "ops/log/", ".pls/")
+PLS_ONLY = ("releases/", "gates/", "ops/log/", ".pls/", "design/refs-literal.json")   # the last: refs decisions
 # the files of a release the agent writes: the G3 evidence (pls-p4-test-writer) and, for G4, the Japanese summary and
 # the approvals page (pls-p5-release-manager); every other file of a release is written by pls (Nam, 2026-11-20)
 AGENT_WRITES = re.compile(r"^releases/[^/]+/(?:diff-report|approvals|g3-verification)\.md$")
@@ -70,8 +70,17 @@ REFS_DECISION = re.compile(_SUBCMD + r"""refs\b.*?\s--(?:k|ke|kee|keep|r|re|ref)
 QUOTE = re.compile(r"""(?:^|\s)["']?--q(?:u|uo|uot|uote)?["']?(?=$|[\s=;&|)])""")
 # programs that give a command a pseudo-terminal, so that text can be typed into it as if by a person: `pls` takes a
 # typed confirmation only from a terminal (pls_person), and these would let an agent type it
-PTY = re.compile(r"""(?:^|[;&|(`]|\$\()\s*(?:sudo\s+)?(?:script|winpty|expect|unbuffer|empty|socat)(?=$|[\s;&|)])"""
-                 r"""|\b(?:import\s+pty|pty\.spawn|pexpect|openpty|forkpty)\b""", re.IGNORECASE)
+PTY = re.compile(
+    # a program that types into another one as if it were a person (pls_person reads only a terminal): named where a
+    # command starts — after a separator, after env / nohup / exec / timeout N …, behind a path, quotes or a backslash,
+    # with or without .exe — or as a console / key-sending API, a pty module, or a pls module imported directly
+    r"""(?:^|[;&|(`{]|\$\()\s*(?:(?:env|nohup|exec|command|sudo|nice|xargs|stdbuf|timeout\s+\S+)\s+(?:-\S+\s+)*)*"""
+    r"""['"\\]*(?:[\w.~:-]*[/\\])*(?:script|winpty|expect|unbuffer|empty|socat)(?:\.exe)?['"]?(?=$|[\s;&|)}])"""
+    r"""|\btmux\b.*\bsend-keys\b|\bscreen\b.*\s-X\s+stuff\b|\bssh\b.*\s-t{1,2}\b"""
+    r"""|\bpty\b|\bpexpect\b|\bopenpty\b|\bforkpty\b"""
+    r"""|conin\$|writeconsoleinput|attachconsole|allocconsole|sendkeys|wscript\.shell|\bsendinput\b|keybd_event"""
+    r"""|\bpls_person\b|\bpls_gate\b|\bpls_profile_records\b|\bpls_as_is_review_records\b""",
+    re.IGNORECASE)
 HOOK_CMD = 'python "${CLAUDE_PROJECT_DIR}/pls.py" hook '
 
 SETTINGS = {
@@ -124,11 +133,25 @@ def _in_key_area(path: str) -> bool:
     return False
 
 
+def _braces(c: str) -> list[str]:
+    """`{a,b}x` → [`ax`, `bx`] (one level; enough to see `{.pls,x}`)."""
+    m = re.search(r"\{([^{}]*)\}", c)
+    return [c[:m.start()] + alt + c[m.end():] for alt in m.group(1).split(",")] if m else [c]
+
+
 def _names_keys(pattern: str) -> bool:
-    """A file pattern with a `.pls` folder in it, other than `.pls/exports/…`."""
+    """A file pattern that can reach a `.pls` folder other than `.pls/exports/…`: named, or matched by a glob
+    component (`[.]pls`, `?pls`, `{.pls,x}`, `*pls`) — ripgrep and the Glob tool do not keep bash's leading-dot rule."""
+    import fnmatch
     p = pattern.replace("\\", "/")
-    return any(SH._key_path(w) for w in [p] + p.split("/**/")) or \
-        (bool(re.search(r"(^|/)\.pls(/|$)", p)) and not re.search(r"(^|/)\.pls/exports(/|$)", p))
+    if any(SH._key_path(w) for w in [p] + p.split("/**/")):
+        return True
+    cs = [c for c in p.split("/") if c]
+    for i, c in enumerate(cs):
+        if "pls" in c.casefold() and any(fnmatch.fnmatchcase(".pls", alt) for alt in _braces(c.casefold())):
+            rest = cs[i + 1:]
+            return not (rest and rest[0].casefold() == "exports")
+    return False
 
 
 def _search_names_keys(root: Path, tool: str, inp: dict) -> bool:
@@ -136,7 +159,7 @@ def _search_names_keys(root: Path, tool: str, inp: dict) -> bool:
     Grep's `pattern` is a regular expression over file contents, not a path: only its `path` and `glob` name files."""
     where = str(inp.get("path") or "")
     rel = _rel(root, where) if where else None
-    if (rel and SH._key_path(rel)) or (where and _in_key_area(where)):
+    if (rel and SH._key_path(rel)) or (where and (_in_key_area(where) or SH._key_path(where))):
         return True
     names = [str(inp.get("glob") or "")] + ([str(inp.get("pattern") or "")] if tool == "Glob" else [])
     return any(n and _names_keys(n) for n in names)
@@ -151,7 +174,8 @@ def pre(root: Path, event: dict) -> dict | None:
                            "search them (CLAUDE.md, Mandatory 1); site exports in .pls/exports/ may be read")
         return None
     if tool in EDIT_TOOLS or tool == "Read":
-        if _in_key_area(str(inp.get("file_path") or inp.get("notebook_path") or "")):
+        where = str(inp.get("file_path") or inp.get("notebook_path") or "")
+        if _in_key_area(where) or (SH._key_path(where) and _rel(root, where) is None):   # another project's .pls/
             return _answer("deny", "this folder holds the operator's keys and connections (~/.pls, the machine "
                            "profiles): agents never read or write it (CLAUDE.md, Mandatory 1)")
         rel = _rel(root, str(inp.get("file_path") or inp.get("notebook_path") or ""))
@@ -184,7 +208,7 @@ def pre(root: Path, event: dict) -> dict | None:
         return _command_rules(cmd, event)
     if tool == "PowerShell":
         cmd = str(inp.get("command") or "")
-        why = _powershell_problem(cmd)
+        why = _powershell_problem(cmd, root.name)
         if why:
             return _answer("deny", f"{why}: releases/, gates/, ops/log/ and .pls/ are written only by pls, the hooks "
                            "and pls.py only by the person, and keys are never read — run the pls command that owns it "
@@ -475,13 +499,18 @@ def self_test(root: Path, run=None) -> list[str]:
 _PS_WRITES = re.compile(
     r"(?:^|[\s;|(&{])(?:set-content|add-content|out-file|new-item|remove-item|copy-item|move-item|rename-item"
     r"|clear-content|clear-item|set-item|tee-object|ni|sc|ac|rm|rmdir|del|erase|rd|ri|cp|copy|cpi|mv|move|mi|rni"
-    r"|ren|tee)(?=$|[\s;|)}])|>|\[(?:system\.)?io\.(?:file|directory)\]"
+    r"|ren|tee|robocopy|xcopy|export-csv|export-clixml|expand-archive|compress-archive|start-bitstransfer)"
+    r"(?:\.exe)?(?=$|[\s;|)}])|>|-outfile\b|-destinationpath\b|-destination\b|\[(?:system\.)?io\.(?:file|directory)\]"
     r"|\.(?:writealltext|writealllines|writeallbytes|appendalltext|delete|moveto|copyto)\(",
     re.IGNORECASE)
 _PS_HOME = re.compile(r"\$(?:home|env:userprofile|env:home)\b", re.IGNORECASE)
 
 
-def _powershell_problem(cmd: str) -> str | None:
+_PS_NAMES = {"remove-item": "rm", "ri": "rm", "del": "rm", "erase": "rm", "rd": "rm", "rmdir": "rm",
+             "move-item": "mv", "mi": "mv", "move": "mv"}
+
+
+def _powershell_problem(cmd: str, root_name: str = "") -> str | None:
     """Why a PowerShell command must be refused, or None. Matched on its text, after the backtick escapes and quotes
     PowerShell removes (`g`ates`, 'ga'+'tes' is not joined): a path built in a variable is not seen — a guardrail like
     the Bash rules, not a boundary; `pls` enforces records and writes itself."""
@@ -493,4 +522,16 @@ def _powershell_problem(cmd: str) -> str | None:
                "(CLAUDE.md, Mandatory 1)"
     if any(SH._path_protected(w) for w in words) and _PS_WRITES.search(plain):
         return "a PowerShell command that changes files names a protected path"
+    for part in re.split(r"[;|&\n]+", plain):                 # the destructive commands of the Bash rules
+        ws = part.split()
+        if not ws:
+            continue
+        name = SH._name(ws[0])
+        why = SH._destructive(_PS_NAMES.get(name, name), ws[1:], root_name)
+        if why:
+            return why
+        if name == "git" and any(SH._path_protected(w) for w in ws[1:]):
+            sub = next((w for w in ws[1:] if not w.startswith("-")), "")
+            if sub not in SH._GIT_READ:
+                return f"git {sub} on a protected path"
     return None

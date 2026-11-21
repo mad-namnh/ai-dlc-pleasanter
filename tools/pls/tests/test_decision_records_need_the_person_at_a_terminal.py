@@ -134,6 +134,22 @@ class PseudoTerminalAskedTest(unittest.TestCase):
                 self.assertEqual(self.answer(cmd, "bypassPermissions"), "deny")
         self.assertEqual(self.answer("echo Nam | expect run.exp"), "ask")
 
+    def test_other_spellings_and_key_sending_are_asked(self):
+        # review 2026-11-21, F3 / F2: path, prefix and quote forms; pty modules; console and key APIs; direct imports
+        for cmd in ("/usr/bin/script -q x", "env script -q x", "nohup script x", "timeout 60 script x", r"\script x",
+                    "'script' x", "winpty.exe python x", 'python3 -c "from pty import spawn"',
+                    "python -c \"__import__('pty').spawn(1)\"", "tmux send-keys -t 0 Nam Enter",
+                    "screen -S x -X stuff 'Nam'", "ssh -tt localhost x",
+                    "$w = New-Object -ComObject WScript.Shell; $w.SendKeys('Nam~')", "python inject.py CONIN$",
+                    'python -c "import ctypes; ctypes.windll.kernel32.WriteConsoleInputW"',
+                    'python -c "import pls_person as P; P.typed = len"', 'python -c "import pls_gate"'):
+            with self.subTest(cmd=cmd):
+                self.assertIn(self.answer(cmd), ("ask", "deny"))
+                self.assertEqual(self.answer(cmd, "bypassPermissions"), "deny")
+        for cmd in ('git commit -m "fix the script"', "ls server-scripts", "grep -rn emptyValue config"):
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(self.answer(cmd))
+
     def test_ordinary_commands_are_not(self):
         for cmd in ("python pls.py status", 'git commit -m "fix the script"', "cat scripts/a.js", "echo typescript"):
             with self.subTest(cmd=cmd):

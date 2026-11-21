@@ -113,6 +113,38 @@ class RecordsSharedTest(unittest.TestCase):
         with mock.patch.object(RS, "_git", failing("rev-list")):
             self.assertIn("git cannot compare with origin/main (boom)", RS.problem(self.root))
 
+    def test_records_must_be_those_of_the_reviewed_main_on_the_remote(self):
+        # Nam 2026-11-21 "Kiểm soát ngoài máy": a record pushed on a branch is not reviewed until it is merged into main
+        self.push()
+        git(self.root, "checkout", "-q", "-b", "release")
+        (self.root / "gates" / "2026-11-21-G4-R2.json").write_text("{}", encoding="utf-8")
+        git(self.root, "add", "gates")
+        git(self.root, "commit", "-q", "-m", "G4 R2")
+        git(self.root, "push", "-q", "-u", "origin", "release")
+        why = RS.problem(self.root)
+        self.assertIn("1 gate record(s) differ from the reviewed main of", why)
+        self.assertIn("gates/2026-11-21-G4-R2.json", why)
+        # a local origin/main moved by hand does not count: main is read from the remote itself
+        git(self.root, "update-ref", "refs/remotes/origin/main", "HEAD")
+        self.assertIn("differ from the reviewed main", RS.problem(self.root))
+        git(self.root, "push", "-q", "origin", "release:main")            # merged (the review happens on the remote)
+        self.assertIsNone(RS.problem(self.root))
+        self.assertIn("gate records match main of", RS.checked_against(self.root))
+
+    def test_a_remote_without_main_or_a_main_not_fetched_is_refused(self):
+        git(self.root, "branch", "-m", "work")
+        git(self.root, "push", "-q", "-u", "origin", "work")
+        self.assertIn("cannot read main of the shared remote", RS.problem(self.root))
+        other = self.base / "other"
+        git(self.base, "clone", "-q", "-b", "work", str(self.remote), str(other))
+        repo(other)
+        (other / "README.md").write_text("z", encoding="utf-8")
+        git(other, "commit", "-q", "-am", "main elsewhere")
+        git(other, "push", "-q", "origin", "work:main")                  # main moved; this copy has not fetched it
+        self.assertIn("which this copy does not have — git fetch", RS.problem(self.root))
+        git(self.root, "fetch", "-q")
+        self.assertIsNone(RS.problem(self.root))
+
     def test_the_check_refuses_until_the_records_are_shared(self):
         with self.assertRaises(H.TransportError) as ctx:
             pls.records_shared_or_refuse(self.root)

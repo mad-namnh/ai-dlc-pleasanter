@@ -137,6 +137,8 @@ def _path_protected(word: str) -> bool:
             return True
         if _matches(c, "pls.py", first) and not rest:
             return True
+        if _matches(c, "design", first) and len(rest) == 1 and _matches(rest[0], "refs-literal.json", True):
+            return True                              # refs decisions, written only by pls refs --keep / --ref
         if _matches(c, "ops", first) and (not rest or _matches(rest[0], "log", True)):
             return True                              # ops itself holds the run log; ops/* matches ops/log
         if _matches(c, ".claude", first) and not rest:
