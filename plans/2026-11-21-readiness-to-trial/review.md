@@ -18,3 +18,23 @@ plan folders. Suites run by the reviewer: py `Ran 895 … OK`, node 16/16.
 | F7 | Low | stg `--yes` refusal trusts the role in `environments.json` when stg has no role record | disposition: a recorded stg role refuses a hand edit (`role_record_problem`, pls.py:263-276); owner step: record the stg role (golden path) |
 | F8 | Low | template CLAUDE.md patch not applied | open — Nam applies |
 | F9 | Low | hand-over command quoted for POSIX only; CODEOWNERS in root or `docs/` not accepted; removed template rule re-added | fix the first two; the third by design (template rules are the floor), documented |
+
+## Round 2 — `5e58d2c..32fb1e8` (2 commits)
+
+Reviewer: `pls-x-reviewer`, opus, effort high. `git status` unchanged. Suites run by the reviewer: py `Ran 902 … OK`,
+node 16/16. **Verdict: reject.** Criteria 1, 9 met; 2–7 met for the round-1 spellings with gaps one step further; 8 not met.
+
+| # | Sev | Finding | State |
+|---|---|---|---|
+| C1 | Critical | `git ls-remote <remote> refs/heads/main` matches the tail of ref names: a pushed branch `a/refs/heads/main` sorts first and is taken as the reviewed main (probe: unreviewed G4 accepted, real URL printed) | open — fix: exact ref, refuse when absent or repeated |
+| H1 | High | local git state beats the reviewed-main check: `git replace`, `remote.origin.uploadpack`, a clean filter, a case-variant `Gates/` path | open — fix: compare the files pls reads with blobs of the exact main sha, `--no-replace-objects`; transport config stays a limit |
+| H2 | High | a local role record stg→dev + `environments.json` edited skip the stg checks (G4, reviewed main) entirely | open — fix: role from the record on main, or bound in the operator's connection entry |
+| M1 | Medium | `import pls` + replace `PP.typed` not asked; in-word quotes, `time`/`FOO=1`/`setsid` prefixes, ConPTY; false asks on "pty" in commit messages | open |
+| M2 | Medium | PowerShell still a deny-list (python/node writers, curl -o, tar -C, removal via Get-Location) | open |
+| M3 | Medium | `design/` folder operations (rm, mv, checkout) reach refs-literal.json | open |
+| M4 | Medium | more glob spellings, `**/connections.json`, Grep without glob on a sibling | open |
+| L1 | Low | stale "no network" / "spares a refused call" text | open |
+| L2 | Low | list2cmdline quoting vs PowerShell `$` | open |
+| L3 | Low | ls-remote without GIT_TERMINAL_PROMPT=0; second ls-remote may differ | open |
+
+Stop point (agent-rules §1 item 8): Critical / High findings open after two review rounds → stopped, reported to Nam.
