@@ -226,7 +226,8 @@ def collect(root: Path) -> dict:
 
 def warnings(root: Path) -> list[str]:
     """What makes the project's guardrails or rules silently absent: the hooks (they fail open), the project profile
-    `CLAUDE.md` and the launcher `pls.py`. Shown before the open items."""
+    `CLAUDE.md`, the launcher `pls.py` and the code owners who review records on the shared remote. Shown before the
+    open items."""
     found = list(HK.problems(root / ".claude" / "settings.json"))
     if not (root / "CLAUDE.md").is_file():
         found.append("CLAUDE.md: missing — the project profile and the agent's rules are not loaded; restore it from "
@@ -237,8 +238,12 @@ def warnings(root: Path) -> list[str]:
     try:
         owners = (root / ".github" / "CODEOWNERS").read_text(encoding="utf-8")
     except OSError:
-        owners = ""
-    if "@OWNER" in owners or "@SECOND" in owners:      # GitHub ignores an unknown owner: no review would be asked
+        owners = None
+    if owners is None:                                 # without it no review of gates/ and releases/ is asked
+        found.append(".github/CODEOWNERS: missing — no review of gates/ and releases/ is asked on the shared remote; "
+                     "copy it from the framework's templates/project/.github/ and name two GitHub users (docs/setup.md, "
+                     "\"The shared remote\")")
+    elif "@OWNER" in owners or "@SECOND" in owners:      # GitHub ignores an unknown owner: no review would be asked
         found.append(".github/CODEOWNERS: still names @OWNER / @SECOND — replace them with two GitHub users before the "
                      "first stg release (docs/setup.md, \"The shared remote\")")
     return found

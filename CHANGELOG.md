@@ -20,6 +20,7 @@ Each entry: what changes for a project, and what a project must do after `pls sk
   deny / ask rules (`templates/project/.claude/settings.json`) that a project's `.claude/settings.json` lacks, keeping
   the person's own rules; `pls status` and `pls skills check` report missing ones. After upgrading: `pls skills sync`,
   commit `.claude/settings.json`.
+- **`pls status` names a missing `.github/CODEOWNERS`** (not only one that still names `@OWNER` / `@SECOND`).
 - **No `--yes` outside dev:** `apply`, `bootstrap`, `migrate` and `pls test` (without `--release`) refuse `--yes` on
   stg; the person types the release id (or the environment name). Skills updated: `pls-x-lifecycle` 0.34,
   `pls-p5-release-manager` 0.14, `pls-p3-config-builder` 0.13, `pls-x-onboarding` 0.10, `pls-x-spec-recovery` 0.6.

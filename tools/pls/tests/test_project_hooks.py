@@ -310,6 +310,11 @@ class ProjectHookTest(unittest.TestCase):
         f.write_text(f.read_text(encoding="utf-8").replace("@OWNER", "@nam").replace("@SECOND", "@taro"), encoding="utf-8")
         self.assertFalse(any("CODEOWNERS" in w for w in pls.ST.collect(self.r)["warnings"]))
 
+    def test_status_names_a_missing_codeowners(self):
+        (self.r / ".github/CODEOWNERS").unlink()           # an upgraded project made before the template had it
+        w = pls.ST.collect(self.r)["warnings"]
+        self.assertTrue(any(x.startswith(".github/CODEOWNERS: missing") for x in w), w)
+
     def test_status_names_a_missing_profile_or_launcher(self):
         (self.r / "CLAUDE.md").unlink()
         (self.r / "pls.py").unlink()

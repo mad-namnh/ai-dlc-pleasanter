@@ -18,3 +18,5 @@ Counts: subagent calls (not eval runs) 1/6 · review rounds 0/2 · fix attempts 
 - 2026-11-21 | Commit 62cef79: item 3.
 - 2026-11-21 | Item 4 (N-03): `pls_hooks._merge_permissions` adds the template's deny/ask rules (read from `templates/project/.claude/settings.json`, one source) that a project lacks; the person's rules (allow included) kept; `problems()` reports missing rules. `test_project_hooks` expected event lists now include "permissions" (intended change); TD-29 row updated.
 - 2026-11-21 | Parent check (archive of 62cef79): new module → FAILED (errors=5). Suites: py3.12 `Ran 894 … OK` exit 0; py3.10 `Ran 894 … OK (skipped=2)` exit 0; node 16/16 exit 0.
+- 2026-11-21 | Commit c930a99: item 4.
+- 2026-11-21 | Item 5 (N-06): `pls status` warns on a missing `.github/CODEOWNERS`. Parent check (full archive of c930a99): only the new test fails (failures=1). Suites: py3.12 `Ran 895 … OK` exit 0; node 16/16 exit 0; py3.10 `Ran 895 … OK (skipped=2)` exit 0.
