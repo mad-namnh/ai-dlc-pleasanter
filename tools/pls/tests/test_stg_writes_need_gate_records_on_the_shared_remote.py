@@ -41,9 +41,27 @@ class RecordsSharedTest(unittest.TestCase):
         git(self.root, "add", ".")
         git(self.root, "commit", "-q", "-m", "records")
         git(self.root, "remote", "add", "origin", str(self.remote))
+        # the person's own terminal: not inside Claude Code, and no Claude Code project folder for this clone
+        self.env = mock.patch.dict("os.environ", {"CLAUDE_CONFIG_DIR": str(self.base / "claude-config")})
+        self.env.start()
+        import os
+        os.environ.pop("CLAUDECODE", None)
 
     def tearDown(self):
+        self.env.stop()
         self.t.cleanup()
+
+    def test_a_run_from_claude_code_or_a_clone_an_agent_opened_is_refused(self):
+        # Nam 2026-11-22 "Sửa + clone release riêng": stg is written from a release clone no agent session touched
+        import os
+        import re
+        self.push()
+        self.assertIsNone(RS.problem(self.root))
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
+            self.assertIn("pls runs inside Claude Code", RS.problem(self.root))
+        used = self.base / "claude-config" / "projects" / re.sub(r"[^A-Za-z0-9-]", "-", str(self.root.resolve()))
+        used.mkdir(parents=True)
+        self.assertIn("a Claude Code session has been opened in this folder", RS.problem(self.root))
 
     def push(self):
         git(self.root, "push", "-q", "-u", "origin", "main")
@@ -130,6 +148,77 @@ class RecordsSharedTest(unittest.TestCase):
         git(self.root, "push", "-q", "origin", "release:main")            # merged (the review happens on the remote)
         self.assertIsNone(RS.problem(self.root))
         self.assertIn("gate records match main of", RS.checked_against(self.root))
+
+    def unreviewed_g4(self) -> None:
+        """main pushed; then a G4 committed on a branch that is pushed but not merged into main."""
+        self.push()
+        git(self.root, "checkout", "-q", "-b", "release")
+        (self.root / "gates" / "2026-11-21-G4-R2.json").write_text("{}", encoding="utf-8")
+        git(self.root, "add", "gates")
+        git(self.root, "commit", "-q", "-m", "G4 R2")
+        git(self.root, "push", "-q", "-u", "origin", "release")
+
+    def test_only_the_exact_main_ref_counts(self):
+        # review cycle 1 round 2, C1: ls-remote matches the end of ref names, so a branch a/refs/heads/main was taken
+        self.unreviewed_g4()
+        git(self.root, "push", "-q", "origin", "HEAD:refs/heads/a/refs/heads/main")
+        self.assertIn("differ from the reviewed main", RS.problem(self.root))
+
+    def test_local_git_state_does_not_make_unreviewed_records_pass(self):
+        # review cycle 1 round 2, H1: replace refs, a redirected upload-pack, a clean filter, a case-variant folder
+        self.unreviewed_g4()
+        main = git(self.root, "rev-parse", "origin/main")
+        git(self.root, "replace", main, "HEAD")                            # main's commit shown as this one
+        self.assertIn("differ from the reviewed main", RS.problem(self.root))
+        git(self.root, "replace", "-d", main)
+        git(self.root, "config", "remote.origin.uploadpack", "git-upload-pack ../elsewhere.git")
+        self.assertIn("git settings redirect the remote (remote.origin.uploadpack)", RS.problem(self.root))
+        git(self.root, "config", "--unset", "remote.origin.uploadpack")
+        git(self.root, "config", "url.../elsewhere.git.insteadOf", str(self.remote))
+        self.assertIn("url.", RS.problem(self.root))
+        git(self.root, "config", "--remove-section", "url.../elsewhere.git")
+        git(self.root, "push", "-q", "origin", "release:main")             # reviewed and merged
+        self.assertIsNone(RS.problem(self.root))
+        # a clean filter hides an edit on disk from git status: the bytes on disk are compared with main's blob
+        (self.root / ".git" / "info").mkdir(exist_ok=True)
+        (self.root / ".git" / "info" / "attributes").write_text("gates/** filter=keep\n", encoding="utf-8")
+        git(self.root, "config", "filter.keep.clean", "git show HEAD:gates/2026-11-21-G4-R2.json")
+        (self.root / "gates" / "2026-11-21-G4-R2.json").write_text('{"decision": "approved"}', encoding="utf-8")
+        # (whether git status still sees it depends on the platform's stat cache; the main comparison never asks git)
+        self.assertIn("2026-11-21-G4-R2.json", RS.reviewed_problem(self.root, "refs/remotes/origin/release"))
+
+    def test_a_record_on_disk_that_main_lacks_is_refused_whatever_git_shows(self):
+        # H1 (case-variant path): a file under gates/ that git does not list there still is a record pls reads
+        self.push()
+        (self.root / ".git" / "info").mkdir(exist_ok=True)
+        (self.root / ".git" / "info" / "exclude").write_text("", encoding="utf-8")
+        extra = self.root / "gates" / "2026-11-21-G4-R9.json"
+        extra.write_text("{}", encoding="utf-8")
+        self.assertIn("2026-11-21-G4-R9.json", RS.reviewed_problem(self.root, "refs/remotes/origin/main"))
+
+    def test_a_stg_role_lowered_to_dev_counts_only_once_reviewed_into_main(self):
+        # review cycle 1 round 2, H2: a local role record stg → dev (and the file edited) skipped every stg check
+        import json
+        import time
+        import pls_profile_records as PR
+        (self.root / "CLAUDE.md").write_text("| Item | Value |\n|---|---|\n| Approvers | G1, G4: Nam |\n", encoding="utf-8")
+        envs = {"envs": {"stg": {"role": "stg", "sites": {}}}}
+        (self.root / "environments.json").write_text(json.dumps(envs), encoding="utf-8")
+        PR.set_field(self.root, PR.ROLE, "stg", "Nam", "stg is the customer's staging", env="stg")
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-q", "-m", "stg role")
+        self.push()
+        time.sleep(1.1)                                                    # a later instant for the next record
+        PR.set_field(self.root, PR.ROLE, "dev", "Nam", "make it dev", env="stg")
+        envs["envs"]["stg"]["role"] = "dev"
+        (self.root / "environments.json").write_text(json.dumps(envs), encoding="utf-8")
+        with self.assertRaises(pls.Fail) as ctx:
+            pls.env_conf(self.root, "stg")
+        self.assertIn("had the role 'stg' and is now 'dev'", str(ctx.exception))
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-q", "-m", "stg lowered to dev")
+        git(self.root, "push", "-q")                                       # on main: reviewed (in a real project, by PR)
+        self.assertEqual(pls.env_conf(self.root, "stg")["role"], "dev")
 
     def test_a_remote_without_main_or_a_main_not_fetched_is_refused(self):
         git(self.root, "branch", "-m", "work")

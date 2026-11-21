@@ -14,8 +14,8 @@ reviewed on `main` before a stg write — ADR-0014 amendment 2026-11-21).
 from __future__ import annotations
 
 import os
+import re
 import shlex
-import subprocess
 import sys
 
 # (command, how the person who decides is named on the command line); refs records only with --keep or --ref
@@ -52,10 +52,11 @@ def decision(a) -> str | None:
 
 
 def command_line(argv: list[str]) -> str:
-    """The command as the person pastes it into their own terminal: double quotes on Windows (cmd, PowerShell and Git
-    Bash all read them), POSIX quoting elsewhere."""
+    """The command as the person pastes it into their own terminal: PowerShell single quotes on Windows (nothing inside
+    them is expanded — no `$`, no backtick; a quote is doubled), POSIX quoting elsewhere."""
     if os.name == "nt":
-        return "python pls.py " + subprocess.list2cmdline(argv)
+        return "python pls.py " + " ".join(x if re.fullmatch(r"[\w@%+=:,./-]+", x) else "'" + x.replace("'", "''") + "'"
+                                           for x in argv)
     return "python pls.py " + " ".join(shlex.quote(x) for x in argv)
 
 

@@ -32,6 +32,13 @@ Each entry: what changes for a project, and what a project must do after `pls sk
   (`git clean`, `git reset --hard`, …) and more writers (`robocopy`, `xcopy`, `-OutFile`, …); any project's `.pls/`
   and globs that match `.pls` are denied; `design/refs-literal.json` is written only by `pls refs` (hook and template
   deny rule). Text rules — a guardrail, not a boundary.
+- **Release clone for stg:** a write outside dev is refused inside Claude Code and in a clone Claude Code has
+  opened; the owner releases from a fresh clone no agent session uses (docs/setup.md, "The release clone"). The
+  reviewed-main check takes only the exact `refs/heads/main`, compares the files under `gates/` byte for byte, and
+  refuses redirected `upload-pack` / `insteadOf`; a stg role lowered to dev counts only once on the reviewed main.
+- **Hook:** more spellings of pseudo-terminal programs and direct imports of pls are asked; PowerShell near protected
+  paths runs only reading commands; the `design/` folder itself is protected; more glob spellings and key file names
+  are denied. The command handed to the person is quoted for PowerShell on Windows.
 - **No `--yes` outside dev:** `apply`, `bootstrap`, `migrate` and `pls test` (without `--release`) refuse `--yes` on
   stg; the person types the release id (or the environment name). Skills updated: `pls-x-lifecycle` 0.34,
   `pls-p5-release-manager` 0.14, `pls-p3-config-builder` 0.13, `pls-x-onboarding` 0.10, `pls-x-spec-recovery` 0.6.

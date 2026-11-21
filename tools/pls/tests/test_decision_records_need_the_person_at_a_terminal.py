@@ -1,6 +1,7 @@
 """A decision record is written only when the person types their name at an interactive terminal (I4). An agent's shell
 tool has no terminal on stdin, so however it spells the command, `pls` itself refuses — the project hook is not needed
-for this (readiness re-score 2026-11-21: the hook matches text and was got around by quoting):
+for plain spellings (readiness re-score 2026-11-21: the hook matches text and was got around by quoting). Not a
+boundary against a program the agent writes (ADR-0014 amendment 2026-11-21):
 python -m unittest discover -s tools/pls/tests -v"""
 import contextlib
 import io
@@ -61,8 +62,7 @@ class DecisionNeedsThePersonTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(GT.load(self.r), [])
         self.assertIn("no terminal to type the confirmation — nothing recorded", out)
-        quoted = '"not yet"' if os.name == "nt" else "'not yet'"           # pasted into the person's own terminal
-        self.assertIn(f"python pls.py gate G1 --decision rejected --approver Nam --item REQ-001 --quote {quoted}", out)
+        self.assertIn("python pls.py gate G1 --decision rejected --approver Nam --item REQ-001 --quote 'not yet'", out)
 
     def test_the_person_types_their_name_at_a_terminal(self):
         code, out = self.run_pls(GATE, Terminal("Taro\n"))            # another name: not the approver's confirmation
@@ -100,6 +100,11 @@ class DecisionNeedsThePersonTest(unittest.TestCase):
                 self.assertTrue("blank" in out or "need --by" in out, out)
         written = [p.relative_to(self.r).as_posix() for p in self.r.rglob("*") if p.is_file()]
         self.assertEqual([p for p in written if not p.startswith("ops/log/")], ["CLAUDE.md", "environments.json"])
+
+    def test_the_handed_over_command_keeps_dollar_signs_and_quotes_on_windows(self):
+        with mock.patch("pls_person.os.name", "nt"):
+            line = PP.command_line(["gate", "G4", "--quote", "costs $5, it's `ok`"])
+        self.assertEqual(line, "python pls.py gate G4 --quote 'costs $5, it''s `ok`'")   # PowerShell: literal text
 
     def test_reading_commands_are_not_asked(self):
         a = pls.build_parser().parse_args(["refs", "--site", "anken"])

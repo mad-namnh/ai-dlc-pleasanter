@@ -250,7 +250,7 @@ refuses `--yes` outside dev, so the person types the release id there.
 
 ## 8. Release to stg (owner)
 
-Only the owner (or a G4 delegate with an end date) has a stg key with `allow_write`. **Keep that key out of every Claude Code session:** an `env:` key in `.pls/connections.json`, with the variable set only in a separate terminal where you run `pls apply` yourself — never in a file and never in the environment Claude Code starts from (an agent runs as your OS user and can read any file you can).
+Only the owner (or a G4 delegate with an end date) has a stg key with `allow_write`. **Keep that key out of every Claude Code session:** an `env:` key in `.pls/connections.json`, with the variable set only in a separate terminal where you run `pls apply` yourself — never in a file and never in the environment Claude Code starts from (an agent runs as your OS user and can read any file you can). **Release from a release clone:** a fresh `git clone` of the project that no Claude Code session opens — `pls` refuses stg writes inside Claude Code or in a clone Claude Code has opened ([setup.md, The release clone](docs/setup.md)).
 
 ```mermaid
 flowchart LR

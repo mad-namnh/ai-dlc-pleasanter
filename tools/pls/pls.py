@@ -273,6 +273,18 @@ def role_record_problem(r: Path, env: str, e: dict) -> str | None:
         return (f"environments.json envs.{env}.role is {e.get('role')!r} but its record says {rec['value']!r} "
                 f"(edited by hand?) — restore the file, or the G4 owner records the role: pls profile set role "
                 f"<role> --env {env} --approver <owner> --quote \"<their words>\"")
+    if rec and rec["value"] == "dev":
+        try:
+            before = [g["value"] for g in PR._load(r, PR.PROFILE_DIR) if g.get("field") == PR.ROLE and g.get("env") == env]
+        except GT.GateError as ex:
+            return f"the role records of {env} cannot be read ({ex})"
+        if any(v != "dev" for v in before):            # a stg/prod environment turned into dev drops G4 and --yes rules
+            import pls_records_shared as RS
+            why = RS.problem(r, session=False)        # reading the role is not a write: any clone may ask
+            if why:
+                return (f"{env} had the role {next(v for v in before if v != 'dev')!r} and is now 'dev' by a record that "
+                        f"is not on the reviewed main of the shared remote ({why}) — a role lowered to dev counts only "
+                        "after a second code owner reviewed it (ADR-0014 TB-1)")
     return None
 
 

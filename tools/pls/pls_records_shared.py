@@ -4,7 +4,7 @@ A gate or profile record is a plain file under `gates/`; on one machine anyone c
 local history can be rewritten. What makes a forged or changed record visible is that it reaches the project's shared
 remote, where the team sees it and the history stays. So before `pls apply`, `bootstrap`, `migrate` or a
 record-changing `pls test --release` writes to stg — once, before the person's confirmation — it checks from the
-local repository only (no network) that the records it trusts are the ones on the remote:
+local repository, and for `main` from the remote itself (one `git ls-remote`), that the records it trusts are the ones on the remote:
 
 - the project is a git work tree;
 - `git status` shows no change under `gates/`, ignored files included (new, edited, deleted, or hidden by
@@ -28,24 +28,50 @@ which remote was checked; a remote that is a local folder counts as a remote.
 """
 from __future__ import annotations
 
+import os
+import re
 import subprocess
 from pathlib import Path
 
 REVIEWED_BRANCH = "main"                 # the branch of the shared remote that a second code owner reviews
+# no credential prompt (a hang until the timeout) and no replace refs (`git replace` would show other content)
+_ENV = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
+LAST_CHECK = ""                          # the line of the last passing reviewed-main check, shown to the person
 
 
 def _git(root: Path, *args: str) -> tuple[int, str]:
     try:
         p = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=60)
+                           errors="replace", timeout=60, env=_ENV)
     except (OSError, subprocess.SubprocessError) as ex:
         return 1, str(ex)
     out = (p.stdout or "").strip()
     return p.returncode, out if p.returncode == 0 else (out or (p.stderr or "").strip())   # warnings are not output
 
 
-def problem(root: Path) -> str | None:
-    """Why the gate records are not yet shared, with what to do; None when they match the upstream."""
+def agent_session_problem(root: Path) -> str | None:
+    """Why this run is not the person's own release run: `pls` started from Claude Code (`CLAUDECODE` in the
+    environment), or a Claude Code session was opened in this folder (its project folder under `~/.claude/projects`,
+    named after the path with every character other than a letter, digit or `-` turned into `-`). A stg write runs
+    from the owner's own terminal in a release clone no agent session has touched (Nam, 2026-11-22, "Sửa + clone
+    release riêng"): an agent that could write files there could change what this check reads."""
+    if os.environ.get("CLAUDECODE"):
+        return ("pls runs inside Claude Code — a write outside dev runs from your own terminal, in a release clone no "
+                "Claude Code session has opened (docs/setup.md, \"The release clone\")")
+    base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+    mangled = re.sub(r"[^A-Za-z0-9-]", "-", str(root.resolve()))
+    if (base / mangled).is_dir():
+        return (f"a Claude Code session has been opened in this folder ({base / mangled} exists) — release to stg from "
+                "a fresh clone that no agent session opens (docs/setup.md, \"The release clone\")")
+    return None
+
+
+def problem(root: Path, session: bool = True) -> str | None:
+    """Why the gate records are not yet shared, with what to do; None when they match the upstream. `session`: also
+    refuse a run from Claude Code or a clone an agent opened (every write outside dev; not a role lookup)."""
+    used = agent_session_problem(root) if session else None
+    if used:
+        return used
     code, out = _git(root, "rev-parse", "--is-inside-work-tree")
     if code or out != "true":
         return (f"git does not see a work tree here ({out or 'no output'}) — gate records must be committed and pushed "
@@ -91,40 +117,91 @@ def _remote_of(root: Path, upstream: str) -> str:
     return rest.split("/", 1)[0]
 
 
+def _transport_problem(root: Path, remote: str) -> str | None:
+    """Local git settings that make `ls-remote` talk to something other than the remote's URL: a configured
+    upload-pack program or a URL rewrite. Refused: the person removes them, or uses a release clone without them."""
+    code, out = _git(root, "config", "--get-regexp", r"^remote\..*\.(uploadpack|receivepack)$|^url\..*\.insteadof$")
+    if not code and out:
+        keys = sorted({ln.split()[0] for ln in out.splitlines()})
+        return (f"git settings redirect the remote ({', '.join(keys[:3])}) — the reviewed {REVIEWED_BRANCH} cannot be "
+                "trusted through them: remove them, or release from a fresh clone of the project (docs/setup.md)")
+    return None
+
+
+def _main_on_remote(root: Path, remote: str) -> tuple[str, str]:
+    """(sha of exactly refs/heads/<REVIEWED_BRANCH> on the remote, '') or ('', why). `ls-remote` matches patterns
+    against the end of ref names (`a/refs/heads/main` matches too): only the exact ref counts, once."""
+    code, out = _git(root, "ls-remote", remote, f"refs/heads/{REVIEWED_BRANCH}")
+    if code:
+        return "", out or "ls-remote failed"
+    exact = [ln.split()[0] for ln in out.splitlines() if len(ln.split()) == 2 and ln.split()[1] == f"refs/heads/{REVIEWED_BRANCH}"]
+    if len(exact) != 1:
+        return "", f"{len(exact)} refs named refs/heads/{REVIEWED_BRANCH}"
+    return exact[0], ""
+
+
+def _files_on_disk(root: Path) -> dict[str, Path]:
+    """Every file under gates/ as the file system holds it (whatever case git recorded), keyed `gates/<rel>`."""
+    base, out = root / "gates", {}
+    for d, _dirs, files in os.walk(base):
+        for f in files:
+            p = Path(d) / f
+            out["gates/" + p.relative_to(base).as_posix()] = p
+    return out
+
+
 def reviewed_problem(root: Path, upstream: str) -> str | None:
-    """Why the gate records are not those of the reviewed `main` on the shared remote, or None."""
+    """Why the gate records `pls` reads are not exactly those of the reviewed `main` on the shared remote, or None.
+    Compared file by file, byte for byte, against the blobs of the commit the remote names — not through `git status`
+    or `git diff`, which local settings (filters, case-insensitive paths, replace refs) can make blind."""
+    global LAST_CHECK
+    LAST_CHECK = ""
     remote = _remote_of(root, upstream)
     code, url = _git(root, "remote", "get-url", remote)
     where = url if not code else remote
-    code, out = _git(root, "ls-remote", remote, f"refs/heads/{REVIEWED_BRANCH}")
-    if code or not out.split():
-        return (f"cannot read {REVIEWED_BRANCH} of the shared remote {where} ({out or 'no such branch'}) — a write "
-                f"outside dev needs its gate records reviewed into {REVIEWED_BRANCH} there")
-    sha = out.split()[0]
+    bad = _transport_problem(root, remote)
+    if bad:
+        return bad
+    sha, why = _main_on_remote(root, remote)
+    if not sha:
+        return (f"cannot read {REVIEWED_BRANCH} of the shared remote {where} ({why}) — a write outside dev needs its "
+                f"gate records reviewed into {REVIEWED_BRANCH} there")
     code, _ = _git(root, "cat-file", "-e", f"{sha}^{{commit}}")
     if code:
         return (f"{REVIEWED_BRANCH} of {where} is at {sha[:10]}, which this copy does not have — git fetch, then run "
                 "the command again")
-    code, diff = _git(root, "diff", "--name-only", sha, "HEAD", "--", "gates")
+    code, tree = _git(root, "ls-tree", "-r", "-z", "--full-tree", sha, "--", "gates")
     if code:
-        return f"git cannot compare gates/ with {REVIEWED_BRANCH} of {where} ({diff})"
-    if diff:
-        names = diff.splitlines()
-        return (f"{len(names)} gate record(s) differ from the reviewed {REVIEWED_BRANCH} of {where} "
-                f"({', '.join(names[:3])}{' …' if len(names) > 3 else ''}) — merge them into {REVIEWED_BRANCH} through a "
-                "pull request a second code owner approves, git pull, then run the command again "
+        return f"git cannot list gates/ of {REVIEWED_BRANCH} at {sha[:10]} ({tree})"
+    on_main = {}
+    for entry in filter(None, tree.split("\0")):
+        meta, path = entry.split("\t", 1)
+        on_main[path] = meta.split()[2]
+    disk = _files_on_disk(root)
+    differ = sorted(set(disk) ^ set(on_main))
+    for path in sorted(set(disk) & set(on_main)):
+        blob = _blob(root, on_main[path])
+        if blob is None or blob != disk[path].read_bytes():
+            differ.append(path)
+    if differ:
+        return (f"{len(differ)} gate record(s) differ from the reviewed {REVIEWED_BRANCH} of {where} at {sha[:10]} "
+                f"({', '.join(differ[:3])}{' …' if len(differ) > 3 else ''}) — merge them into {REVIEWED_BRANCH} through "
+                "a pull request a second code owner approves, git pull, then run the command again "
                 "(docs/setup.md, \"The shared remote\")")
+    LAST_CHECK = f"gate records match {REVIEWED_BRANCH} of {where} at {sha[:10]} — check that this is your project's remote"
     return None
 
 
+def _blob(root: Path, oid: str) -> bytes | None:
+    """The raw bytes of a blob (no filters, no replace refs), or None."""
+    try:
+        p = subprocess.run(["git", "-C", str(root), "--no-replace-objects", "cat-file", "blob", oid],
+                           capture_output=True, timeout=60, env=_ENV)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return p.stdout if p.returncode == 0 else None
+
+
 def checked_against(root: Path) -> str:
-    """One line naming the remote and the commit of `main` the records were checked against ('' when unknown)."""
-    code, upstream = _git(root, "rev-parse", "--symbolic-full-name", "@{u}")
-    if code or not upstream.startswith("refs/remotes/"):
-        return ""
-    remote = _remote_of(root, upstream)
-    code, url = _git(root, "remote", "get-url", remote)
-    code2, out = _git(root, "ls-remote", remote, f"refs/heads/{REVIEWED_BRANCH}")
-    if code or code2 or not out.split():
-        return ""
-    return f"gate records match {REVIEWED_BRANCH} of {url} at {out.split()[0][:10]} — check that this is your project's remote"
+    """The line naming the remote and the commit of `main` the last passing check compared with ('' when none)."""
+    return LAST_CHECK

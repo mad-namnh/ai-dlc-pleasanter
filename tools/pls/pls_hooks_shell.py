@@ -137,6 +137,8 @@ def _path_protected(word: str) -> bool:
             return True
         if _matches(c, "pls.py", first) and not rest:
             return True
+        if _matches(c, "design", first) and not rest:
+            return True                              # design itself holds refs-literal.json (rm -r, mv, checkout of it)
         if _matches(c, "design", first) and len(rest) == 1 and _matches(rest[0], "refs-literal.json", True):
             return True                              # refs decisions, written only by pls refs --keep / --ref
         if _matches(c, "ops", first) and (not rest or _matches(rest[0], "log", True)):
@@ -158,7 +160,7 @@ def _near(word: str) -> bool:
     """A folder in or under one that holds protected paths (`ops/adopt`, `.claude/skills`): `..` from it reaches them,
     so a shell there counts as inside (fails safe)."""
     cs = _comps(word)
-    return bool(cs) and any(_matches(cs[0], n, True) for n in ("gates", "releases", "ops", ".claude", ".pls"))
+    return bool(cs) and any(_matches(cs[0], n, True) for n in ("gates", "releases", "ops", ".claude", ".pls", "design"))
 
 
 def _key_path(word: str, pls: bool = False) -> bool:

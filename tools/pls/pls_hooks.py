@@ -20,8 +20,9 @@ the Claude Code documentation, code.claude.com/docs/en/hooks, 2026-11-16 — see
   --ref`, any `--quote`) it also answers `"ask"`, so the person sees the name and the words before the record exists
   (I4, ADR-0014 TB-2); a command that gives a program a pseudo-terminal (`script`, `winpty`, `expect`, `pty.spawn`)
   is asked too, since `pls` takes a typed confirmation only from a terminal (`pls_person`); all three are denied when
-  permissions are bypassed (nobody would be asked). Since 2026-11-21 `pls` itself refuses a decision record unless the
-  person types their name at a terminal, so the recording rule here only spares the agent a refused call;
+  permissions are bypassed (nobody would be asked). Since 2026-11-21 `pls` itself also refuses a decision record
+  unless the person types their name at a terminal; neither is a boundary against a program the agent writes
+  (ADR-0014 amendment 2026-11-21);
 - post (PostToolUse, Edit|Write): after an edit under `config/<site>/`, runs `pls lint` and returns the issues of that
   site next to the tool result (`decision: "block"` + `reason`; the edit itself stays);
 - stop (Stop): runs `pls check p1` and `p2` and shows the findings to the person (`systemMessage`); it never keeps the
@@ -72,14 +73,20 @@ QUOTE = re.compile(r"""(?:^|\s)["']?--q(?:u|uo|uot|uote)?["']?(?=$|[\s=;&|)])"""
 # typed confirmation only from a terminal (pls_person), and these would let an agent type it
 PTY = re.compile(
     # a program that types into another one as if it were a person (pls_person reads only a terminal): named where a
-    # command starts — after a separator, after env / nohup / exec / timeout N …, behind a path, quotes or a backslash,
-    # with or without .exe — or as a console / key-sending API, a pty module, or a pls module imported directly
-    r"""(?:^|[;&|(`{]|\$\()\s*(?:(?:env|nohup|exec|command|sudo|nice|xargs|stdbuf|timeout\s+\S+)\s+(?:-\S+\s+)*)*"""
-    r"""['"\\]*(?:[\w.~:-]*[/\\])*(?:script|winpty|expect|unbuffer|empty|socat)(?:\.exe)?['"]?(?=$|[\s;&|)}])"""
-    r"""|\btmux\b.*\bsend-keys\b|\bscreen\b.*\s-X\s+stuff\b|\bssh\b.*\s-t{1,2}\b"""
-    r"""|\bpty\b|\bpexpect\b|\bopenpty\b|\bforkpty\b"""
+    # command starts — after a separator, after env / nohup / exec / time / setsid / timeout N / VAR=value …, behind a
+    # path, quotes or a backslash, as `$(which …)`, with or without .exe — or as a console / key-sending API, a
+    # pseudo-terminal module or API, a dynamic import, or a direct import of pls and its record modules. Matched on the
+    # command and on the command with quotes and backslashes removed (bash joins s\cript, scr''ipt into script)
+    r"""(?:^|[;&|(`{]|\$\()\s*(?:(?:\w+=\S*|env|nohup|exec|command|sudo|nice|xargs|stdbuf|time|setsid|chrt|ionice"""
+    r"""|timeout\s+\S+)\s+(?:-\S+\s+)*)*['"\\]*(?:[\w.~:-]*[/\\])*(?:script|winpty|expect|unbuffer|empty|socat)"""
+    r"""(?:\.exe)?['"]?(?=$|[\s;&|)}])"""
+    r"""|\$\(\s*(?:which|command\s+-v|type\s+-p)\s+(?:script|winpty|expect|unbuffer)\b"""
+    r"""|\btmux\b.*\bsend-keys\b|\bscreen\b.*\s-X\s+stuff\b|\bssh\b.*(?:\s-t{1,2}\b|requesttty)"""
+    r"""|\b(?:import|from)\s+(?:[\w.]+\s*(?:as\s+\w+\s*)?,\s*)*(?:pty|pexpect|winpty|ptyprocess)\b|\bpty\.\w+"""
+    r"""|['"](?:pty|pexpect|winpty)['"]|\bopenpty\b|\bforkpty\b|createpseudoconsole|ptyprocess|__import__|importlib"""
     r"""|conin\$|writeconsoleinput|attachconsole|allocconsole|sendkeys|wscript\.shell|\bsendinput\b|keybd_event"""
-    r"""|\bpls_person\b|\bpls_gate\b|\bpls_profile_records\b|\bpls_as_is_review_records\b""",
+    r"""|\bpls_person\b|\bpls_gate\b|\bpls_profile_records\b|\bpls_as_is_review_records\b|\bpls_records_shared\b"""
+    r"""|\b(?:import|from)\s+pls\b|\bpls\.(?:main|_main|PP|GT|PR|RS)\b""",
     re.IGNORECASE)
 HOOK_CMD = 'python "${CLAUDE_PROJECT_DIR}/pls.py" hook '
 
@@ -133,20 +140,36 @@ def _in_key_area(path: str) -> bool:
     return False
 
 
-def _braces(c: str) -> list[str]:
-    """`{a,b}x` → [`ax`, `bx`] (one level; enough to see `{.pls,x}`)."""
+def _braces(c: str, depth: int = 0) -> list[str]:
+    """`{a,{b,c}}x` → [`ax`, `bx`, `cx`]: every alternative, nested braces included (innermost first)."""
     m = re.search(r"\{([^{}]*)\}", c)
-    return [c[:m.start()] + alt + c[m.end():] for alt in m.group(1).split(",")] if m else [c]
+    if not m or depth > 8:
+        return [c]
+    return [x for alt in m.group(1).split(",") for x in _braces(c[:m.start()] + alt + c[m.end():], depth + 1)]
 
 
 def _names_keys(pattern: str) -> bool:
     """A file pattern that can reach a `.pls` folder other than `.pls/exports/…`: named, or matched by a glob
     component (`[.]pls`, `?pls`, `{.pls,x}`, `*pls`) — ripgrep and the Glob tool do not keep bash's leading-dot rule."""
     import fnmatch
-    p = pattern.replace("\\", "/")
+    import posixpath
+    raw = pattern.replace("\\", "/")
+    for p in _braces(raw):
+        p = posixpath.normpath(p) if p else p       # ?pls/exports/../connections.json is ?pls/connections.json
+        if _names_keys_one(p):
+            return True
+    return False
+
+
+def _names_keys_one(p: str) -> bool:
+    import fnmatch
     if any(SH._key_path(w) for w in [p] + p.split("/**/")):
         return True
     cs = [c for c in p.split("/") if c]
+    last = cs[-1].casefold() if cs else ""          # the key files themselves, wherever the pattern looks for them
+    if last and (fnmatch.fnmatchcase("connections.json", last) and "connections" in last
+                 or last.endswith(".key") or fnmatch.fnmatchcase("test-users", last) and "test-users" in last):
+        return True
     for i, c in enumerate(cs):
         if "pls" in c.casefold() and any(fnmatch.fnmatchcase(".pls", alt) for alt in _braces(c.casefold())):
             rest = cs[i + 1:]
@@ -160,6 +183,8 @@ def _search_names_keys(root: Path, tool: str, inp: dict) -> bool:
     where = str(inp.get("path") or "")
     rel = _rel(root, where) if where else None
     if (rel and SH._key_path(rel)) or (where and (_in_key_area(where) or SH._key_path(where))):
+        return True
+    if where and rel is None and (Path(where) / ".pls").is_dir():   # another project: a search there reaches its keys
         return True
     names = [str(inp.get("glob") or "")] + ([str(inp.get("pattern") or "")] if tool == "Glob" else [])
     return any(n and _names_keys(n) for n in names)
@@ -227,7 +252,7 @@ def _command_rules(cmd: str, event: dict) -> dict | None:
                            "person to run it themselves (CLAUDE.md, Mandatory 1)")
         return _answer("ask","pls with --yes skips its typed confirmation: allow only if you told the agent to "
                        "use --yes for this target (CLAUDE.md, Mandatory 1); otherwise deny and run it yourself")
-    if PTY.search(cmd):
+    if PTY.search(cmd) or PTY.search(re.sub(r"['\"\\]", "", cmd)):
         if event.get("permission_mode") in ("bypassPermissions", "dontAsk"):   # nobody would be asked
             return _answer("deny", "this command runs a program in a pseudo-terminal, where it can type a "
                            "confirmation that only a person may type (I4): the person runs it themselves")
@@ -503,6 +528,11 @@ _PS_WRITES = re.compile(
     r"(?:\.exe)?(?=$|[\s;|)}])|>|-outfile\b|-destinationpath\b|-destination\b|\[(?:system\.)?io\.(?:file|directory)\]"
     r"|\.(?:writealltext|writealllines|writeallbytes|appendalltext|delete|moveto|copyto)\(",
     re.IGNORECASE)
+_PS_READ = {"get-content", "gc", "cat", "type", "get-childitem", "gci", "ls", "dir", "select-string", "sls",
+            "test-path", "get-item", "gi", "measure-object", "measure", "get-filehash", "format-hex", "resolve-path",
+            "split-path", "join-path", "write-output", "echo", "where-object", "where", "foreach-object", "select-object",
+            "select", "sort-object", "sort", "format-table", "ft", "format-list", "fl", "out-string", "convertfrom-json",
+            "jq", "findstr"}
 _PS_HOME = re.compile(r"\$(?:home|env:userprofile|env:home)\b", re.IGNORECASE)
 
 
@@ -520,13 +550,26 @@ def _powershell_problem(cmd: str, root_name: str = "") -> str | None:
            for w in words):
         return ".pls/ and the machine-profile folders hold keys and connections: agents never read or copy them " \
                "(CLAUDE.md, Mandatory 1)"
-    if any(SH._path_protected(w) for w in words) and _PS_WRITES.search(plain):
-        return "a PowerShell command that changes files names a protected path"
-    for part in re.split(r"[;|&\n]+", plain):                 # the destructive commands of the Bash rules
-        ws = part.split()
-        if not ws:
-            continue
+    parts = [x.split() for x in re.split(r"[;|&\n]+", plain) if x.split()]
+    if any(SH._path_protected(w) for w in words):            # as the Bash rules: only reading commands there
+        if _PS_WRITES.search(plain):
+            return "a PowerShell command that changes files names a protected path"
+        for ws in parts:
+            name = SH._name(ws[0])
+            sub = next((w for w in ws[1:] if not w.startswith("-")), "")
+            if not (name in _PS_READ or name == "git" and sub in SH._GIT_READ or SH._runs_pls(name, ws[1:])):
+                return f"{ws[0]} is not a reading command, and the command names a protected path"
+    for k, ws in enumerate(parts):                           # the destructive commands of the Bash rules
         name = SH._name(ws[0])
+        low = [w.casefold() for w in ws[1:]]
+        if _PS_NAMES.get(name) == "rm" and (k > 0 and re.search(r"\|\s*" + re.escape(ws[0]), plain)
+                                             or any(w in (".", "..", "*", "./*", "$pwd", "(get-location)", "get-location)",
+                                                          "$pwd.path", root_name.casefold()) for w in low)):
+            return "removal of the project folder or of everything piped into it"
+        if name == "cmd" and re.search(r"\b(?:rmdir|rd|del|erase)\b.*\s/s\b", " ".join(low)):
+            return "cmd removal of a whole tree"
+        if name == "robocopy" and any(w in ("/mir", "/purge", "/move") for w in low):
+            return "robocopy /MIR, /PURGE or /MOVE deletes files"
         why = SH._destructive(_PS_NAMES.get(name, name), ws[1:], root_name)
         if why:
             return why

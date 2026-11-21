@@ -98,6 +98,14 @@ controls are added:
   request that a second code owner approves (branch protection and CODEOWNERS, remote settings `pls` cannot read).
   Before the confirmation `pls` prints the remote URL and commit it checked. Limit: the remote URL is this copy's git
   config; the person reads it at the confirmation.
+- **TB-1 / TB-3 (review cycle 1 round 2, 2026-11-22; Nam: "Sửa + clone release riêng (Recommended)").** The
+  reviewed-main check takes only the exact `refs/heads/main` of the remote (a branch `a/refs/heads/main` once passed),
+  compares every file under `gates/` byte for byte with that commit's blobs (no replace refs, no filters, any case of
+  the folder), and refuses a redirected `upload-pack` or `insteadOf`. A role record that lowers a stg / prod
+  environment to `dev` counts only once it is on the reviewed `main`. A write outside dev is refused inside Claude
+  Code and in a clone Claude Code has a project folder for: the owner releases from a release clone no agent session
+  opens. Limit: these checks run on the owner's machine; they hold while no agent works in the release clone — an
+  operating rule (docs/setup.md, "The release clone") that `pls` checks by the traces Claude Code leaves, not proves.
 - **TB-2 / TB-3.** `--yes` is refused outside dev (`apply`, `bootstrap`, `migrate`, and `test` without `--release`):
   a write to stg is always confirmed by the person typing the release id (or the environment name) at a terminal.
 
