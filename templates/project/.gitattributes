@@ -3,3 +3,5 @@
 config/** -text
 releases/** -text
 migrations/** -text
+# gate, profile and review records are compared byte for byte with the reviewed main before a stg write
+gates/** -text

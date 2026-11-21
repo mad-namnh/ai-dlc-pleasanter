@@ -46,22 +46,38 @@ class RecordsSharedTest(unittest.TestCase):
         self.env.start()
         import os
         os.environ.pop("CLAUDECODE", None)
+        self.home = mock.patch("pls_records_shared._inside_home", lambda p: True)   # the release user's own folders
+        self.home.start()
 
     def tearDown(self):
+        self.home.stop()
         self.env.stop()
         self.t.cleanup()
 
-    def test_a_run_from_claude_code_or_a_clone_an_agent_opened_is_refused(self):
-        # Nam 2026-11-22 "Sửa + clone release riêng": stg is written from a release clone no agent session touched
+    def test_only_the_release_user_writes_outside_dev(self):
+        # Nam 2026-11-22 "User Windows riêng cho release": not inside Claude Code, no Claude Code configuration of
+        # this OS user, framework and project in this user's home folder
         import os
-        import re
         self.push()
         self.assertIsNone(RS.problem(self.root))
         with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
             self.assertIn("pls runs inside Claude Code", RS.problem(self.root))
-        used = self.base / "claude-config" / "projects" / re.sub(r"[^A-Za-z0-9-]", "-", str(self.root.resolve()))
-        used.mkdir(parents=True)
-        self.assertIn("a Claude Code session has been opened in this folder", RS.problem(self.root))
+        projects = self.base / "claude-config" / "projects"
+        (projects / "C--some-other-project").mkdir(parents=True)        # any project: this user runs Claude Code
+        self.assertIn("this OS user runs Claude Code", RS.problem(self.root))
+        (projects / "C--some-other-project").rmdir()
+        self.assertIsNone(RS.problem(self.root))                         # an empty folder is no session
+        self.home.stop()
+        try:
+            with mock.patch("pls_records_shared._home", lambda: self.base / "home-of-release-user"):
+                self.assertIn("the project", RS.problem(self.root))
+                self.assertFalse(RS._inside_home(self.root))
+            with mock.patch("pls_records_shared._home", lambda: self.base):
+                self.assertTrue(RS._inside_home(self.root))
+                with mock.patch.object(RS, "FRAMEWORK", self.base.parent):
+                    self.assertIn("the framework", RS.problem(self.root))
+        finally:
+            self.home.start()
 
     def push(self):
         git(self.root, "push", "-q", "-u", "origin", "main")
@@ -214,11 +230,33 @@ class RecordsSharedTest(unittest.TestCase):
         (self.root / "environments.json").write_text(json.dumps(envs), encoding="utf-8")
         with self.assertRaises(pls.Fail) as ctx:
             pls.env_conf(self.root, "stg")
-        self.assertIn("had the role 'stg' and is now 'dev'", str(ctx.exception))
+        self.assertIn("stg has the role 'stg' on the reviewed main", str(ctx.exception))
+        # removing the stg record instead of adding a dev one is refused the same way (review cycle 2, F2)
+        for f in (self.root / "gates" / "profile").glob("*role-stg*.json"):
+            f.unlink()
+        with self.assertRaises(pls.Fail):
+            pls.env_conf(self.root, "stg")
+        git(self.root, "checkout", "-q", "--", "gates")
+        PR.set_field(self.root, PR.ROLE, "dev", "Nam", "make it dev", env="stg")
         git(self.root, "add", ".")
         git(self.root, "commit", "-q", "-m", "stg lowered to dev")
         git(self.root, "push", "-q")                                       # on main: reviewed (in a real project, by PR)
         self.assertEqual(pls.env_conf(self.root, "stg")["role"], "dev")
+
+    def test_a_fresh_clone_with_crlf_checkout_matches_main(self):
+        # review cycle 2, F1: git for Windows (core.autocrlf=true) checks multi-line records out with CRLF
+        record = self.root / "gates" / "2026-11-21-G4-R3.json"
+        record.write_text('{\n  "gate": "G4",\n  "decision": "approved"\n}\n', encoding="utf-8", newline="\n")
+        git(self.root, "add", "gates")
+        git(self.root, "commit", "-q", "-m", "G4 R3")
+        self.push()
+        clone = self.base / "release-clone"
+        git(self.base, "-c", "core.autocrlf=true", "clone", "-q", "-b", "main", "-c", "core.autocrlf=true", str(self.remote), str(clone))
+        copy = clone / "gates" / "2026-11-21-G4-R3.json"
+        self.assertIn(b"\r\n", copy.read_bytes())
+        self.assertIsNone(RS.problem(clone))
+        copy.write_text('{\n  "gate": "G4",\n  "decision": "rejected"\n}\n', encoding="utf-8")
+        self.assertIn("2026-11-21-G4-R3.json", RS.reviewed_problem(clone, "refs/remotes/origin/main"))
 
     def test_a_remote_without_main_or_a_main_not_fetched_is_refused(self):
         git(self.root, "branch", "-m", "work")

@@ -32,10 +32,13 @@ Each entry: what changes for a project, and what a project must do after `pls sk
   (`git clean`, `git reset --hard`, …) and more writers (`robocopy`, `xcopy`, `-OutFile`, …); any project's `.pls/`
   and globs that match `.pls` are denied; `design/refs-literal.json` is written only by `pls refs` (hook and template
   deny rule). Text rules — a guardrail, not a boundary.
-- **Release clone for stg:** a write outside dev is refused inside Claude Code and in a clone Claude Code has
-  opened; the owner releases from a fresh clone no agent session uses (docs/setup.md, "The release clone"). The
-  reviewed-main check takes only the exact `refs/heads/main`, compares the files under `gates/` byte for byte, and
-  refuses redirected `upload-pack` / `insteadOf`; a stg role lowered to dev counts only once on the reviewed main.
+- **Release user for stg:** a write outside dev is refused inside Claude Code, for an OS user whose Claude Code
+  configuration lists projects, and when the project or framework lies outside the user's home; the owner releases as
+  a separate non-administrator user that never runs Claude Code (docs/setup.md, "The release user"). The
+  reviewed-main check takes only the exact `refs/heads/main`, compares the files under `gates/` (line endings aside),
+  and refuses redirected `upload-pack` / `insteadOf`; a stg role shown as dev here counts only when the reviewed main
+  says so. `pls test --env stg` without `--release` gets the same checks. After upgrading: add `gates/** -text` to
+  the project's `.gitattributes` (the template has it).
 - **Hook:** more spellings of pseudo-terminal programs and direct imports of pls are asked; PowerShell near protected
   paths runs only reading commands; the `design/` folder itself is protected; more glob spellings and key file names
   are denied. The command handed to the person is quoted for PowerShell on Windows.

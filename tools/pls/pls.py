@@ -273,18 +273,13 @@ def role_record_problem(r: Path, env: str, e: dict) -> str | None:
         return (f"environments.json envs.{env}.role is {e.get('role')!r} but its record says {rec['value']!r} "
                 f"(edited by hand?) — restore the file, or the G4 owner records the role: pls profile set role "
                 f"<role> --env {env} --approver <owner> --quote \"<their words>\"")
-    if rec and rec["value"] == "dev":
-        try:
-            before = [g["value"] for g in PR._load(r, PR.PROFILE_DIR) if g.get("field") == PR.ROLE and g.get("env") == env]
-        except GT.GateError as ex:
-            return f"the role records of {env} cannot be read ({ex})"
-        if any(v != "dev" for v in before):            # a stg/prod environment turned into dev drops G4 and --yes rules
-            import pls_records_shared as RS
-            why = RS.problem(r, session=False)        # reading the role is not a write: any clone may ask
-            if why:
-                return (f"{env} had the role {next(v for v in before if v != 'dev')!r} and is now 'dev' by a record that "
-                        f"is not on the reviewed main of the shared remote ({why}) — a role lowered to dev counts only "
-                        "after a second code owner reviewed it (ADR-0014 TB-1)")
+    if e.get("role") == "dev":                       # a stg/prod environment turned into dev drops G4 and --yes rules
+        import pls_records_shared as RS
+        reviewed = (RS.reviewed_roles(r) or {}).get(env)   # local git only, read once per process (no network)
+        if reviewed and reviewed != "dev":
+            return (f"{env} has the role {reviewed!r} on the reviewed main of the shared remote, and 'dev' here (a record "
+                    "added or removed, or environments.json edited) — a role lowered to dev counts only once it is "
+                    "merged into main through a reviewed pull request and fetched (ADR-0014 TB-1)")
     return None
 
 
@@ -1469,6 +1464,7 @@ def records_shared_or_refuse(r: Path) -> None:
     by a parallel command must not stop a run half-way or a restore."""
     import pls_http as H
     import pls_records_shared as RS
+    RS.FRAMEWORK = FRAMEWORK
     not_shared = RS.problem(r)
     if not_shared:
         raise H.TransportError(f"REFUSED: {not_shared} (ADR-0014 TB-3)")
@@ -3767,7 +3763,7 @@ def http_cmd(r: Path, a) -> int:
                     print(f"not confirmed — nothing written: --yes is for dev only; without --release <R> (its G4) "
                           f"the person runs this test in their own terminal and types {a.env}")
                     return 1
-                elif not _confirm(a.env, False, f"{len(specs)} test(s) create, change or delete records in {a.env} "
+                elif records_shared_or_refuse(r) or not _confirm(a.env, False, f"{len(specs)} test(s) create, change or delete records in {a.env} "
                                                 f"({conn['url']}); no --release with a G4 approval was named",
                                   token="the environment name"):
                     return 1

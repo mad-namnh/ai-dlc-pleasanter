@@ -55,7 +55,9 @@ def command_line(argv: list[str]) -> str:
     """The command as the person pastes it into their own terminal: PowerShell single quotes on Windows (nothing inside
     them is expanded — no `$`, no backtick; a quote is doubled), POSIX quoting elsewhere."""
     if os.name == "nt":
-        return "python pls.py " + " ".join(x if re.fullmatch(r"[\w@%+=:,./-]+", x) else "'" + x.replace("'", "''") + "'"
+        return "python pls.py " + " ".join(x if re.fullmatch(r"[\w%+=:./-]+", x) and not x.startswith("-") or
+                                           re.fullmatch(r"--?[\w-]+", x) else "'" + re.sub(r"['\u2018\u2019\u201a\u201b]",
+                                                                                         lambda m: m.group(0) * 2, x) + "'"
                                            for x in argv)
     return "python pls.py " + " ".join(shlex.quote(x) for x in argv)
 

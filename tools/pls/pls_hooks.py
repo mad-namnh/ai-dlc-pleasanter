@@ -82,9 +82,15 @@ PTY = re.compile(
     r"""(?:\.exe)?['"]?(?=$|[\s;&|)}])"""
     r"""|\$\(\s*(?:which|command\s+-v|type\s+-p)\s+(?:script|winpty|expect|unbuffer)\b"""
     r"""|\btmux\b.*\bsend-keys\b|\bscreen\b.*\s-X\s+stuff\b|\bssh\b.*(?:\s-t{1,2}\b|requesttty)"""
-    r"""|\b(?:import|from)\s+(?:[\w.]+\s*(?:as\s+\w+\s*)?,\s*)*(?:pty|pexpect|winpty|ptyprocess)\b|\bpty\.\w+"""
-    r"""|['"](?:pty|pexpect|winpty)['"]|\bopenpty\b|\bforkpty\b|createpseudoconsole|ptyprocess|__import__|importlib"""
-    r"""|conin\$|writeconsoleinput|attachconsole|allocconsole|sendkeys|wscript\.shell|\bsendinput\b|keybd_event"""
+    r"""|conin\$|writeconsoleinput|createpseudoconsole|sendkeys|wscript\.shell|keybd_event""",
+    re.IGNORECASE)
+# the same as code, asked only when the command runs an interpreter (a commit message that names them is not code)
+INTERPRETER = re.compile(r"(?:^|[\s;&|(`{/\\])(?:python3?|py|node|pwsh|powershell|perl|ruby|deno|bun)(?:\.exe)?"
+                         r"(?=$|[\s;&|)}])|\.py\b|\.ps1\b|\.js\b|-comobject|add-type", re.IGNORECASE)
+PTY_CODE = re.compile(
+    r"""\b(?:import|from)\s+(?:[\w.]+\s*(?:as\s+\w+\s*)?,\s*)*(?:pty|pexpect|winpty|ptyprocess)\b|\bpty\.\w+"""
+    r"""|['"](?:pty|pexpect|winpty)['"]|\bopenpty\b|\bforkpty\b|ptyprocess|__import__|importlib"""
+    r"""|attachconsole|allocconsole|\bsendinput\b"""
     r"""|\bpls_person\b|\bpls_gate\b|\bpls_profile_records\b|\bpls_as_is_review_records\b|\bpls_records_shared\b"""
     r"""|\b(?:import|from)\s+pls\b|\bpls\.(?:main|_main|PP|GT|PR|RS)\b""",
     re.IGNORECASE)
@@ -252,7 +258,9 @@ def _command_rules(cmd: str, event: dict) -> dict | None:
                            "person to run it themselves (CLAUDE.md, Mandatory 1)")
         return _answer("ask","pls with --yes skips its typed confirmation: allow only if you told the agent to "
                        "use --yes for this target (CLAUDE.md, Mandatory 1); otherwise deny and run it yourself")
-    if PTY.search(cmd) or PTY.search(re.sub(r"['\"\\]", "", cmd)):
+    joined = re.sub(r"['\"\\]", "", cmd)
+    code = event.get("tool_name") == "PowerShell" or INTERPRETER.search(joined)
+    if PTY.search(cmd) or PTY.search(joined) or code and (PTY_CODE.search(cmd) or PTY_CODE.search(joined)):
         if event.get("permission_mode") in ("bypassPermissions", "dontAsk"):   # nobody would be asked
             return _answer("deny", "this command runs a program in a pseudo-terminal, where it can type a "
                            "confirmation that only a person may type (I4): the person runs it themselves")
@@ -550,14 +558,15 @@ def _powershell_problem(cmd: str, root_name: str = "") -> str | None:
            for w in words):
         return ".pls/ and the machine-profile folders hold keys and connections: agents never read or copy them " \
                "(CLAUDE.md, Mandatory 1)"
-    parts = [x.split() for x in re.split(r"[;|&\n]+", plain) if x.split()]
+    parts = [x.split() for x in re.split(r"[;|&\n{}]+", plain) if x.split()]   # a script block's commands too
     if any(SH._path_protected(w) for w in words):            # as the Bash rules: only reading commands there
         if _PS_WRITES.search(plain):
             return "a PowerShell command that changes files names a protected path"
         for ws in parts:
             name = SH._name(ws[0])
             sub = next((w for w in ws[1:] if not w.startswith("-")), "")
-            if not (name in _PS_READ or name == "git" and sub in SH._GIT_READ or SH._runs_pls(name, ws[1:])):
+            if not (name in _PS_READ or name == "git" and sub in SH._GIT_READ or SH._runs_pls(name, ws[1:])
+                    or ws[0].startswith("$") and "=" not in ws[1:2]):   # an expression such as $_.Name, not an assignment
                 return f"{ws[0]} is not a reading command, and the command names a protected path"
     for k, ws in enumerate(parts):                           # the destructive commands of the Bash rules
         name = SH._name(ws[0])

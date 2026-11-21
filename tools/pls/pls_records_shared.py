@@ -31,6 +31,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+from datetime import datetime
 from pathlib import Path
 
 REVIEWED_BRANCH = "main"                 # the branch of the shared remote that a second code owner reviews
@@ -49,27 +50,50 @@ def _git(root: Path, *args: str) -> tuple[int, str]:
     return p.returncode, out if p.returncode == 0 else (out or (p.stderr or "").strip())   # warnings are not output
 
 
-def agent_session_problem(root: Path) -> str | None:
-    """Why this run is not the person's own release run: `pls` started from Claude Code (`CLAUDECODE` in the
-    environment), or a Claude Code session was opened in this folder (its project folder under `~/.claude/projects`,
-    named after the path with every character other than a letter, digit or `-` turned into `-`). A stg write runs
-    from the owner's own terminal in a release clone no agent session has touched (Nam, 2026-11-22, "Sửa + clone
-    release riêng"): an agent that could write files there could change what this check reads."""
+def _home() -> Path:
+    return Path.home()
+
+
+def _inside_home(p: Path) -> bool:
+    """The folder lies in this OS user's home folder (another standard user cannot change it there)."""
+    try:
+        p.resolve().relative_to(_home().resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def agent_session_problem(root: Path, framework: Path | None = None) -> str | None:
+    """Why this run is not a run of the release user: a write outside dev runs under a Windows (or OS) user of its
+    own that never runs Claude Code, with the framework, the project clone and the stg key in that user's profile
+    (Nam, 2026-11-22, "User Windows riêng cho release"). An agent runs as the everyday user; the operating system
+    keeps it out of another user's profile, which no check inside `pls` could do (review cycle 2: user-level git
+    config, a framework `.pyc` and the Python user site all reach a release clone of the same user).
+    Signs checked: `CLAUDECODE` in the environment; a Claude Code configuration of this user (`~/.claude/projects`
+    with any project, or `CLAUDE_CONFIG_DIR`); the project or the framework outside this user's home folder."""
     if os.environ.get("CLAUDECODE"):
-        return ("pls runs inside Claude Code — a write outside dev runs from your own terminal, in a release clone no "
-                "Claude Code session has opened (docs/setup.md, \"The release clone\")")
-    base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
-    mangled = re.sub(r"[^A-Za-z0-9-]", "-", str(root.resolve()))
-    if (base / mangled).is_dir():
-        return (f"a Claude Code session has been opened in this folder ({base / mangled} exists) — release to stg from "
-                "a fresh clone that no agent session opens (docs/setup.md, \"The release clone\")")
+        return ("pls runs inside Claude Code — a write outside dev runs as the release user, in their own terminal "
+                "(docs/setup.md, \"The release user\")")
+    home = _home()
+    base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude") / "projects"
+    if base.is_dir() and any(base.iterdir()):
+        return (f"this OS user runs Claude Code ({base} lists projects) — a write outside dev runs as the release "
+                "user, who never runs Claude Code (docs/setup.md, \"The release user\")")
+    for what, p in (("the project", root), ("the framework", framework)):
+        if p is not None and not _inside_home(p):
+            return (f"{what} ({p}) is outside this user's home folder ({home}) — another user may be able to change "
+                    "it; the release user keeps the framework and the project clone in their own profile "
+                    "(docs/setup.md, \"The release user\")")
     return None
+
+
+FRAMEWORK: Path | None = None             # the framework running, set by pls: checked like the project
 
 
 def problem(root: Path, session: bool = True) -> str | None:
     """Why the gate records are not yet shared, with what to do; None when they match the upstream. `session`: also
-    refuse a run from Claude Code or a clone an agent opened (every write outside dev; not a role lookup)."""
-    used = agent_session_problem(root) if session else None
+    refuse a run that is not the release user's (every write outside dev; not a role lookup)."""
+    used = agent_session_problem(root, FRAMEWORK) if session else None
     if used:
         return used
     code, out = _git(root, "rev-parse", "--is-inside-work-tree")
@@ -119,12 +143,12 @@ def _remote_of(root: Path, upstream: str) -> str:
 
 def _transport_problem(root: Path, remote: str) -> str | None:
     """Local git settings that make `ls-remote` talk to something other than the remote's URL: a configured
-    upload-pack program or a URL rewrite. Refused: the person removes them, or uses a release clone without them."""
+    upload-pack program or a URL rewrite. Refused: the person removes them, or releases as the release user without them."""
     code, out = _git(root, "config", "--get-regexp", r"^remote\..*\.(uploadpack|receivepack)$|^url\..*\.insteadof$")
     if not code and out:
         keys = sorted({ln.split()[0] for ln in out.splitlines()})
         return (f"git settings redirect the remote ({', '.join(keys[:3])}) — the reviewed {REVIEWED_BRANCH} cannot be "
-                "trusted through them: remove them, or release from a fresh clone of the project (docs/setup.md)")
+                "trusted through them: remove them, or release as the release user (docs/setup.md, \"The release user\")")
     return None
 
 
@@ -181,7 +205,8 @@ def reviewed_problem(root: Path, upstream: str) -> str | None:
     differ = sorted(set(disk) ^ set(on_main))
     for path in sorted(set(disk) & set(on_main)):
         blob = _blob(root, on_main[path])
-        if blob is None or blob != disk[path].read_bytes():
+        # line endings only: git for Windows checks text out with CRLF (core.autocrlf); the records are JSON
+        if blob is None or blob.replace(b"\r\n", b"\n") != disk[path].read_bytes().replace(b"\r\n", b"\n"):
             differ.append(path)
     if differ:
         return (f"{len(differ)} gate record(s) differ from the reviewed {REVIEWED_BRANCH} of {where} at {sha[:10]} "
@@ -200,6 +225,44 @@ def _blob(root: Path, oid: str) -> bytes | None:
     except (OSError, subprocess.SubprocessError):
         return None
     return p.stdout if p.returncode == 0 else None
+
+
+_ROLES: dict = {}
+
+
+def reviewed_roles(root: Path) -> dict[str, str] | None:
+    """The environment roles recorded on the reviewed main as this clone last fetched it (`origin/main` or the
+    upstream's remote `main`), latest record per environment — local git only, no network, read once per process.
+    None when there is no such commit (a project without a shared remote: the local records count)."""
+    out = None
+    code, upstream = _git(root, "rev-parse", "--symbolic-full-name", "@{u}")
+    remote = _remote_of(root, upstream) if not code and upstream.startswith("refs/remotes/") else "origin"
+    code, sha = _git(root, "rev-parse", "--verify", "-q", f"refs/remotes/{remote}/{REVIEWED_BRANCH}^{{commit}}")
+    key = (str(root.resolve()), sha if not code else "")
+    if key in _ROLES:                                # parsed once per commit of main
+        return _ROLES[key]
+    if not code and sha:
+        code, tree = _git(root, "ls-tree", "-r", "-z", "--full-tree", sha, "--", "gates/profile")
+        if not code:
+            import json
+            latest: dict[str, tuple[float, str]] = {}
+            for entry in filter(None, tree.split("\0")):
+                meta, path = entry.split("\t", 1)
+                blob = _blob(root, meta.split()[2])
+                try:
+                    rec = json.loads((blob or b"{}").decode("utf-8-sig"))
+                except ValueError:
+                    continue
+                if isinstance(rec, dict) and rec.get("field") == "role" and rec.get("env"):
+                    try:                                 # records carry their instant with its UTC offset
+                        at = datetime.fromisoformat(str(rec.get("at"))).timestamp()
+                    except ValueError:
+                        at = float("-inf")
+                    if rec["env"] not in latest or at >= latest[rec["env"]][0]:
+                        latest[rec["env"]] = (at, str(rec.get("value")))
+            out = {env: v for env, (_at, v) in latest.items()}
+    _ROLES[key] = out
+    return out
 
 
 def checked_against(root: Path) -> str:

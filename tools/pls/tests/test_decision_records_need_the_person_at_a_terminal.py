@@ -105,6 +105,9 @@ class DecisionNeedsThePersonTest(unittest.TestCase):
         with mock.patch("pls_person.os.name", "nt"):
             line = PP.command_line(["gate", "G4", "--quote", "costs $5, it's `ok`"])
         self.assertEqual(line, "python pls.py gate G4 --quote 'costs $5, it''s `ok`'")   # PowerShell: literal text
+        with mock.patch("pls_person.os.name", "nt"):                    # review cycle 2, F8
+            line = PP.command_line(["gate", "G4", "--approver", "@nam", "--item", "REQ-1,REQ-2", "--quote", "it’s; fine"])
+        self.assertEqual(line, "python pls.py gate G4 --approver '@nam' --item 'REQ-1,REQ-2' --quote 'it’’s; fine'")
 
     def test_reading_commands_are_not_asked(self):
         a = pls.build_parser().parse_args(["refs", "--site", "anken"])

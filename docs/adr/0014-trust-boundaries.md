@@ -106,6 +106,18 @@ controls are added:
   Code and in a clone Claude Code has a project folder for: the owner releases from a release clone no agent session
   opens. Limit: these checks run on the owner's machine; they hold while no agent works in the release clone — an
   operating rule (docs/setup.md, "The release clone") that `pls` checks by the traces Claude Code leaves, not proves.
+- **TB-1 / TB-3 / TB-5 (review cycle 2 round 1, 2026-11-22; Nam: "User Windows riêng cho release
+  (Recommended)").** Corrects the item above: a release clone of the same OS user does **not** hold — the review
+  redirected `ls-remote` through a user-level `core.sshCommand` and replaced a framework module with a crafted `.pyc`
+  without touching the clone, and that code would run where the stg key is. The boundary is the operating system: stg
+  is written only by a separate, non-administrator release user that never runs Claude Code, with its own framework
+  and project clones and the stg key; the agent runs as the everyday user, which cannot change another user's profile
+  without elevation. `pls` refuses a write outside dev inside Claude Code, for a user with a Claude Code configuration
+  listing projects, and with the project or framework outside the user's home. The role of an environment is taken
+  from the reviewed main as last fetched when it says stg / prod and the files say dev (a record added or deleted),
+  local git only. Gate records compare line endings aside (`gates/** -text` in the template). Limits: the separation
+  is set up by the owner and checked by traces, not proven by `pls`; an elevated agent or a shared administrator
+  account defeats it; not verified on macOS / Linux.
 - **TB-2 / TB-3.** `--yes` is refused outside dev (`apply`, `bootstrap`, `migrate`, and `test` without `--release`):
   a write to stg is always confirmed by the person typing the release id (or the environment name) at a terminal.
 

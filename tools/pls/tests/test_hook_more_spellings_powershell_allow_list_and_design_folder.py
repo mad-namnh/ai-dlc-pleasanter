@@ -79,5 +79,25 @@ class MoreSpellingsTest(unittest.TestCase):
         self.assertEqual(self.answer("Grep", {"pattern": "x", "glob": "connections.json"}), "deny")
 
 
+class ReviewCycleTwoTest(MoreSpellingsTest):
+    """Review cycle 2 (2026-11-22): script blocks in PowerShell (F6); names of code in plain text (F7)."""
+
+    def test_a_powershell_script_block_is_split_into_its_commands(self):
+        for cmd in ("Get-ChildItem gates | ForEach-Object { python -c \"open('gates/x.json','w').write('1')\" }",
+                    "Get-ChildItem gates | ForEach-Object { node -e \"require('fs').writeFileSync('gates/x.json','1')\" }"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.answer("PowerShell", {"command": cmd}), "deny")
+        self.assertIsNone(self.answer("PowerShell", {"command": "Get-ChildItem gates | ForEach-Object { $_.Name }"}))
+
+    def test_code_names_in_plain_text_are_not_asked(self):
+        for cmd in ("git commit -m 'read data from pls status'", "git commit -m 'import pls templates'",
+                    "git commit -m 'switch to importlib.resources'", "grep -rn importlib src/"):
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(self.answer("Bash", {"command": cmd}))
+        for cmd in ('python -c "import importlib; importlib.import_module(1)"', 'python -c "from pls import main"'):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.answer("Bash", {"command": cmd}), "ask")
+
+
 if __name__ == "__main__":
     unittest.main()
