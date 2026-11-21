@@ -12,6 +12,10 @@ Each entry: what changes for a project, and what a project must do after `pls sk
   interactive terminal; from a pipe or an agent's shell they are refused with the command to hand over. The agent now
   fills in the command and the person runs it. The pre hook also asks before programs that run another in a
   pseudo-terminal (`script`, `winpty`, `expect`, `pty.spawn`).
+- **The hook covers Grep, Glob and PowerShell:** a search into `.pls/` (other than `.pls/exports/`) or into the key
+  folders outside the project (`~/.pls`, `PLS_PROFILE_DIR`, the folder of `PLS_CONNECTIONS`) is denied, as is any file
+  tool there; a PowerShell command follows the shell rules (keys never read; protected paths not changed). After
+  upgrading: `pls skills sync` (or `pls hook install`) and commit `.claude/settings.json`.
 - **No `--yes` outside dev:** `apply`, `bootstrap`, `migrate` and `pls test` (without `--release`) refuse `--yes` on
   stg; the person types the release id (or the environment name). Skills updated: `pls-x-lifecycle` 0.34,
   `pls-p5-release-manager` 0.14, `pls-p3-config-builder` 0.13, `pls-x-onboarding` 0.10, `pls-x-spec-recovery` 0.6.

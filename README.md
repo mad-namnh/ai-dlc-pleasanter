@@ -232,7 +232,8 @@ refuses `--yes` outside dev, so the person types the release id there.
 - **Hooks you will see:** an edit under `releases/`, `gates/`, `ops/log/` or `.pls/` is denied; in the shell, a
   command that names them runs only when it is read-only (`cat`, `ls`, `grep`, `jq`, `git add / commit / log` …),
   `git reset --hard` and `git clean -f` are denied, and a command that names keys in `.pls/` is denied (site exports
-  in `.pls/exports/` may be read). This stops mistakes; it is not a security boundary (that is Claude Code's sandbox in
+  in `.pls/exports/` may be read); Grep, Glob and PowerShell follow the same rules, and the key folders outside the
+  project (`~/.pls`) are denied to every file tool. This stops mistakes; it is not a security boundary (that is Claude Code's sandbox in
   WSL2, planned before real customer projects, TD-76); the agent may write `releases/<R>/diff-report.md`, `approvals.md` and
   `g3-verification.md`; a command with
   `--yes`, a command that records your decision (`gate`, `profile set`, `review`, `jobs-verified`,

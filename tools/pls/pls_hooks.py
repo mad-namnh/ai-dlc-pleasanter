@@ -4,7 +4,11 @@
 hook runs `python "$CLAUDE_PROJECT_DIR/pls.py" hook <pre|post|stop|start|model>` with the event's JSON on stdin (contract read in
 the Claude Code documentation, code.claude.com/docs/en/hooks, 2026-11-16 — see the plan folder of ADR-0029):
 
-- pre (PreToolUse, Read|Edit|Write|NotebookEdit|MultiEdit|Bash): denies a file edit under the paths only `pls` writes
+- pre (PreToolUse, Read|Edit|Write|NotebookEdit|MultiEdit|Bash|Grep|Glob|PowerShell): denies a file tool, a Grep or a
+  Glob that reaches a key folder — `.pls/` other than `.pls/exports/`, and outside the project `~/.pls`,
+  `PLS_PROFILE_DIR` and the folder of `PLS_CONNECTIONS`; a PowerShell command that names keys, or a protected path
+  together with a cmdlet, alias or redirection that changes files (text rules, `_powershell_problem`; the tool name
+  `PowerShell` is taken from the re-score of 2026-11-21, not verified in a live session); denies a file edit under the paths only `pls` writes
   (`releases/`, `gates/`, `ops/log/`, `.pls/`; the agent's own `releases/<R>/diff-report.md`, `approvals.md` and
   `g3-verification.md` excepted), an edit of the hooks' own settings (`.claude/settings*.json`) and of the launcher
   `pls.py`, and a Read under `.pls/` (agents never read keys, CLAUDE.md); in the shell, a command that names those
@@ -43,6 +47,7 @@ asks too, which fails safe); a person's own `!` command is not seen by these hoo
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -70,7 +75,7 @@ PTY = re.compile(r"""(?:^|[;&|(`]|\$\()\s*(?:sudo\s+)?(?:script|winpty|expect|un
 HOOK_CMD = 'python "${CLAUDE_PROJECT_DIR}/pls.py" hook '
 
 SETTINGS = {
-    "PreToolUse": [{"matcher": "Read|Edit|Write|NotebookEdit|MultiEdit|Bash",
+    "PreToolUse": [{"matcher": "Read|Edit|Write|NotebookEdit|MultiEdit|Bash|Grep|Glob|PowerShell",
                     "hooks": [{"type": "command", "command": HOOK_CMD + "pre || true", "timeout": 30}]}],
     "PostToolUse": [{"matcher": "Edit|Write|MultiEdit",
                      "hooks": [{"type": "command", "command": HOOK_CMD + "post || true", "timeout": 120}]}],
@@ -89,9 +94,63 @@ def _rel(root: Path, file_path: str) -> str | None:
         return None
 
 
+def _key_areas() -> list[Path]:
+    """Folders outside a project that hold keys: the machine profiles (`~/.pls`, `PLS_PROFILE_DIR`) and the folder of a
+    `PLS_CONNECTIONS` file (pls_http)."""
+    areas = [Path.home() / ".pls"]
+    for var in ("PLS_PROFILE_DIR", "PLS_CONNECTIONS"):
+        if os.environ.get(var):
+            p = Path(os.environ[var])
+            areas.append(p if var == "PLS_PROFILE_DIR" else p.parent)
+    return areas
+
+
+def _in_key_area(path: str) -> bool:
+    if not path:
+        return False
+    try:
+        p = Path(os.path.expanduser(path)).resolve()
+    except (OSError, ValueError, RuntimeError):
+        return False
+    for area in _key_areas():
+        try:
+            p.relative_to(area.resolve())
+            return True
+        except (ValueError, OSError, RuntimeError):
+            continue
+    return False
+
+
+def _names_keys(pattern: str) -> bool:
+    """A file pattern with a `.pls` folder in it, other than `.pls/exports/…`."""
+    p = pattern.replace("\\", "/")
+    return any(SH._key_path(w) for w in [p] + p.split("/**/")) or \
+        (bool(re.search(r"(^|/)\.pls(/|$)", p)) and not re.search(r"(^|/)\.pls/exports(/|$)", p))
+
+
+def _search_names_keys(root: Path, tool: str, inp: dict) -> bool:
+    """A Grep or Glob whose folder or file pattern points into `.pls/` (other than `.pls/exports/`) or a key folder.
+    Grep's `pattern` is a regular expression over file contents, not a path: only its `path` and `glob` name files."""
+    where = str(inp.get("path") or "")
+    rel = _rel(root, where) if where else None
+    if (rel and SH._key_path(rel)) or (where and _in_key_area(where)):
+        return True
+    names = [str(inp.get("glob") or "")] + ([str(inp.get("pattern") or "")] if tool == "Glob" else [])
+    return any(n and _names_keys(n) for n in names)
+
+
 def pre(root: Path, event: dict) -> dict | None:
     tool, inp = event.get("tool_name"), event.get("tool_input") or {}
+    if tool in ("Grep", "Glob"):
+        found = _search_names_keys(root, tool, inp)
+        if found:
+            return _answer("deny", ".pls/ and the machine-profile folders hold keys and connections: agents never "
+                           "search them (CLAUDE.md, Mandatory 1); site exports in .pls/exports/ may be read")
+        return None
     if tool in EDIT_TOOLS or tool == "Read":
+        if _in_key_area(str(inp.get("file_path") or inp.get("notebook_path") or "")):
+            return _answer("deny", "this folder holds the operator's keys and connections (~/.pls, the machine "
+                           "profiles): agents never read or write it (CLAUDE.md, Mandatory 1)")
         rel = _rel(root, str(inp.get("file_path") or inp.get("notebook_path") or ""))
         rel = rel.casefold() if rel else rel     # Windows and macOS file systems ignore case: so does the guard
         if rel and tool == "Read" and (rel == ".pls" or rel.startswith(".pls/")):
@@ -119,29 +178,45 @@ def pre(root: Path, event: dict) -> dict | None:
             return _answer("deny", f"{why}: releases/, gates/, ops/log/ and .pls/ are written only by pls, the hooks "
                            "and pls.py only by the person, and keys are never read — run the pls command that owns it "
                            "(ADR-0029, ADR-0014 TB-1)")
-        if RUNS_PLS.search(cmd) and YES.search(cmd):
-            if event.get("permission_mode") in ("bypassPermissions", "dontAsk"):   # nobody would be asked
-                return _answer("deny", "pls with --yes while permissions are bypassed: nobody can confirm it — ask the "
-                               "person to run it themselves (CLAUDE.md, Mandatory 1)")
-            return _answer("ask","pls with --yes skips its typed confirmation: allow only if you told the agent to "
-                           "use --yes for this target (CLAUDE.md, Mandatory 1); otherwise deny and run it yourself")
-        if PTY.search(cmd):
-            if event.get("permission_mode") in ("bypassPermissions", "dontAsk"):   # nobody would be asked
-                return _answer("deny", "this command runs a program in a pseudo-terminal, where it can type a "
-                               "confirmation that only a person may type (I4): the person runs it themselves")
-            return _answer("ask", "this command runs a program in a pseudo-terminal, where text can be typed into it "
-                           "as if by a person — pls takes decisions and writes outside dev only from a person typing "
-                           "at a terminal: allow only if you know why the agent needs it (I4)")
-        # no exemption for -h / --help: a help word elsewhere in the line (inside a quote, after `#`, in another
-        # command) would silence a real record; asking before a help call costs the person one click
-        if RUNS_PLS.search(cmd) and (
-                RECORDS.search(cmd) or REFS_DECISION.search(cmd) or QUOTE.search(cmd)):
-            if event.get("permission_mode") in ("bypassPermissions", "dontAsk"):   # nobody would be asked
-                return _answer("deny", "this pls command records a person's decision and nobody can be asked while "
-                               "permissions are bypassed: the person runs it themselves (I4)")
-            return _answer("ask", "this pls command records a person's decision (gate, profile row, review, verified "
-                           "deploy, site-id decision): allow only if the name and the quote are your own words, said "
-                           "in this session for this decision; otherwise deny (I4, ADR-0014 TB-2)")
+        return _command_rules(cmd, event)
+    if tool == "PowerShell":
+        cmd = str(inp.get("command") or "")
+        why = _powershell_problem(cmd)
+        if why:
+            return _answer("deny", f"{why}: releases/, gates/, ops/log/ and .pls/ are written only by pls, the hooks "
+                           "and pls.py only by the person, and keys are never read — run the pls command that owns it "
+                           "(ADR-0029, ADR-0014 TB-1)")
+        return _command_rules(cmd, event)
+    return None
+
+
+def _command_rules(cmd: str, event: dict) -> dict | None:
+    """Rules for a shell command line (Bash or PowerShell) once it names no protected path: `pls` with `--yes`, a
+    pseudo-terminal program, a command that records a person's decision. Text rules: `pls` itself refuses decision
+    records and stg writes without the person typing at a terminal (pls_person)."""
+    if RUNS_PLS.search(cmd) and YES.search(cmd):
+        if event.get("permission_mode") in ("bypassPermissions", "dontAsk"):   # nobody would be asked
+            return _answer("deny", "pls with --yes while permissions are bypassed: nobody can confirm it — ask the "
+                           "person to run it themselves (CLAUDE.md, Mandatory 1)")
+        return _answer("ask","pls with --yes skips its typed confirmation: allow only if you told the agent to "
+                       "use --yes for this target (CLAUDE.md, Mandatory 1); otherwise deny and run it yourself")
+    if PTY.search(cmd):
+        if event.get("permission_mode") in ("bypassPermissions", "dontAsk"):   # nobody would be asked
+            return _answer("deny", "this command runs a program in a pseudo-terminal, where it can type a "
+                           "confirmation that only a person may type (I4): the person runs it themselves")
+        return _answer("ask", "this command runs a program in a pseudo-terminal, where text can be typed into it "
+                       "as if by a person — pls takes decisions and writes outside dev only from a person typing "
+                       "at a terminal: allow only if you know why the agent needs it (I4)")
+    # no exemption for -h / --help: a help word elsewhere in the line (inside a quote, after `#`, in another
+    # command) would silence a real record; asking before a help call costs the person one click
+    if RUNS_PLS.search(cmd) and (
+            RECORDS.search(cmd) or REFS_DECISION.search(cmd) or QUOTE.search(cmd)):
+        if event.get("permission_mode") in ("bypassPermissions", "dontAsk"):   # nobody would be asked
+            return _answer("deny", "this pls command records a person's decision and nobody can be asked while "
+                           "permissions are bypassed: the person runs it themselves (I4)")
+        return _answer("ask", "this pls command records a person's decision (gate, profile row, review, verified "
+                       "deploy, site-id decision): allow only if the name and the quote are your own words, said "
+                       "in this session for this decision; otherwise deny (I4, ADR-0014 TB-2)")
     return None
 
 
@@ -357,3 +432,29 @@ def self_test(root: Path, run=None) -> list[str]:
             "check that `python` on the PATH of bash runs Python 3.10+ (on Windows not the Microsoft Store alias) and "
             "that pls.py is the framework's launcher (`pls skills sync`)"
             + (f"; stderr: {err.decode('utf-8', 'replace').strip()[:200]}" if err.strip() else "")]
+
+
+# PowerShell (Claude Code's PowerShell tool on Windows): cmdlets, aliases and .NET calls that change files, and
+# redirection; a command that names a protected path is denied when it holds one of them
+_PS_WRITES = re.compile(
+    r"(?:^|[\s;|(&{])(?:set-content|add-content|out-file|new-item|remove-item|copy-item|move-item|rename-item"
+    r"|clear-content|clear-item|set-item|tee-object|ni|sc|ac|rm|rmdir|del|erase|rd|ri|cp|copy|cpi|mv|move|mi|rni"
+    r"|ren|tee)(?=$|[\s;|)}])|>|\[(?:system\.)?io\.(?:file|directory)\]"
+    r"|\.(?:writealltext|writealllines|writeallbytes|appendalltext|delete|moveto|copyto)\(",
+    re.IGNORECASE)
+_PS_HOME = re.compile(r"\$(?:home|env:userprofile|env:home)\b", re.IGNORECASE)
+
+
+def _powershell_problem(cmd: str) -> str | None:
+    """Why a PowerShell command must be refused, or None. Matched on its text, after the backtick escapes and quotes
+    PowerShell removes (`g`ates`, 'ga'+'tes' is not joined): a path built in a variable is not seen — a guardrail like
+    the Bash rules, not a boundary; `pls` enforces records and writes itself."""
+    plain = _PS_HOME.sub("~", re.sub(r"[`'\"]", "", cmd)).replace("\\", "/")
+    words = re.findall(r"[^\s;|&(){}<>,=]+", plain)
+    if any(SH._key_path(w) or (w.startswith(("~", "/")) or re.match(r"[a-z]:/", w, re.I)) and _in_key_area(w)
+           for w in words):
+        return ".pls/ and the machine-profile folders hold keys and connections: agents never read or copy them " \
+               "(CLAUDE.md, Mandatory 1)"
+    if any(SH._path_protected(w) for w in words) and _PS_WRITES.search(plain):
+        return "a PowerShell command that changes files names a protected path"
+    return None

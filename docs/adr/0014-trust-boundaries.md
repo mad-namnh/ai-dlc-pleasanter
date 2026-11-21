@@ -85,6 +85,10 @@ controls are added:
   hook is no longer the control for I4. Limit: a program that gives `pls` a pseudo-terminal (`script`, `winpty`,
   `expect`, `pty.spawn`) can type for an agent; the pre hook asks before such programs (denies when nobody can be
   asked) — a text rule, so the person's permission mode and allow rules decide the rest.
+- **TB-1 / TB-11.** The pre hook also covers Grep, Glob and PowerShell, and denies every file tool and search in the
+  key folders outside the project (`~/.pls`, `PLS_PROFILE_DIR`, the folder of `PLS_CONNECTIONS`). Text rules, so a
+  path built in a variable is still not seen (TD-76). Not verified in a live session: the PowerShell tool's name and
+  input field (`command`).
 - **TB-2 / TB-3.** `--yes` is refused outside dev (`apply`, `bootstrap`, `migrate`, and `test` without `--release`):
   a write to stg is always confirmed by the person typing the release id (or the environment name) at a terminal.
 

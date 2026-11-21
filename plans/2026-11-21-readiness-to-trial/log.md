@@ -12,3 +12,6 @@ Counts: subagent calls (not eval runs) 1/6 · review rounds 0/2 · fix attempts 
 - 2026-11-21 | Hook: pseudo-terminal programs asked / denied under bypass (`PTY` in `pls_hooks.py`); stray backspace bytes from a heredoc fixed before the suite.
 - 2026-11-21 | Protected path: `templates/project/CLAUDE.md` → `proposed-template-claude-md.patch` (git apply --check OK); open until Nam applies.
 - 2026-11-21 | Suites before commit: py3.12 `Ran 884 tests … OK` exit 0; py3.10.21 (`_agent-scratch/py310`) `Ran 884 … OK (skipped=2)` exit 0; node 16/16 exit 0.
+- 2026-11-21 | Commit 59e3d4e: items 1–2.
+- 2026-11-21 | Item 3 (N-02): matcher + Grep/Glob/PowerShell; key folders outside the project (`~/.pls`, PLS_PROFILE_DIR, folder of PLS_CONNECTIONS) denied to file tools and searches; Grep's `pattern` is content (not checked), its `path`/`glob` are; PowerShell text rules (`_powershell_problem`). Bash tail moved into `_command_rules` (shared). PowerShell tool name/field taken from the re-score, not verified live (ADR-0014 amendment).
+- 2026-11-21 | Parent check (archive of 59e3d4e): new test module 5 tests → FAILED (failures=14). Suites: py3.12 `Ran 889 … OK` exit 0; py3.10 `Ran 889 … OK (skipped=2)` exit 0; node 16/16 exit 0.
