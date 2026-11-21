@@ -38,3 +38,21 @@ node 16/16. **Verdict: reject.** Criteria 1, 9 met; 2–7 met for the round-1 sp
 | L3 | Low | ls-remote without GIT_TERMINAL_PROMPT=0; second ls-remote may differ | open |
 
 Stop point (agent-rules §1 item 8): Critical / High findings open after two review rounds → stopped, reported to Nam.
+
+## Cycle 2, round 1 — `83d3261..3d82d1a` (1 commit)
+
+Nam 2026-11-22 authorised a new cycle ("Sửa + clone release riêng (Recommended)"). Reviewer: `pls-x-reviewer`, opus,
+high. `git status` unchanged. Suites by the reviewer: py `Ran 914 … OK`, node 16/16. **Verdict: reject.**
+Criteria 1 and 6 met; 2 met as worded; 3 not met; 4 partly; 5 mostly.
+
+| # | Sev | Finding | State |
+|---|---|---|---|
+| F1 | High | byte compare fails in a fresh Windows clone (`core.autocrlf=true` checks gate records out with CRLF; template `.gitattributes` does not mark `gates/` `-text`) — every stg write refused with wrong advice | open |
+| F2 | High | role lowered by deleting the stg role record (not adding a dev one) is accepted; then G4, reviewed-main and release-clone checks are skipped | open |
+| F3 | High | same OS user defeats the release clone without touching it: global `core.sshCommand` redirects ls-remote (probed); a crafted `.pyc` in the framework's gitignored `__pycache__` replaces a module (probed); Python user site (reasoning). Docs overstate the rule | open |
+| F4 | Medium | H2 check (network, whole records check) runs inside `write_guard_now` between writes | open |
+| F5 | Medium | `pls test --env stg` without `--release` gets neither new check; README overstates | open |
+| F6 | Medium | PowerShell allow-list bypassed by `ForEach-Object { python -c … }` | open |
+| F7 | Low | new false positives (commit messages naming pls / importlib; `cp x design/`, `mkdir -p design`) | open |
+| F8 | Low | typographic quotes, `@x`, `a,b` not PowerShell-safe | open |
+| F9 | Low | trace check misses a parent-folder session; naming of non-ASCII paths unverified | open |
