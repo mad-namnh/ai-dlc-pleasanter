@@ -2245,7 +2245,7 @@ def refs_cmd(r: Path, a) -> int:
               f"L-REF-01); {possible} number(s) equal to a site id kept as written — mark a real one with --ref "
               "\"<context>\" --reason … --by <name> --quote \"<their words>\"")
         return 0
-    if not (a.reason and a.by and (a.quote or "").strip()):
+    if not (a.reason and (a.by or "").strip() and (a.quote or "").strip()):
         raise Fail("--keep needs --reason, --by (the person who decided) and --quote (their own words)")
     found = [(name, num) for name, num in resolve.items() if re.search(SX.id_pattern(num), a.keep)]
     if len(found) != 1:
@@ -2269,7 +2269,7 @@ def refs_cmd(r: Path, a) -> int:
         raise Fail(f"context {a.keep!r} not found around a ${{site:{name}}} in config/{a.site} scripts (copy it from `pls refs`)")
     f = r / "design" / "refs-literal.json"                  # the decision first: a later unpack applies it anyway
     doc = rj(f) if f.exists() else {"literal": []}
-    doc["literal"].append({"site": a.site, "number": num, "context": a.keep, "reason": a.reason, "by": a.by,
+    doc["literal"].append({"site": a.site, "number": num, "context": a.keep, "reason": a.reason, "by": a.by.strip(),
                            "quote": a.quote.strip(),
                            "date": datetime.now().astimezone().date().isoformat()})
     wj(f, doc)
@@ -2282,7 +2282,7 @@ def refs_cmd(r: Path, a) -> int:
 
 def _record_reference(r: Path, a, d: Path, resolve: dict) -> int:
     """A person says: this number, in this context, is a site id. Recorded first, then the git scripts change."""
-    if not (a.reason and a.by and (a.quote or "").strip()):
+    if not (a.reason and (a.by or "").strip() and (a.quote or "").strip()):
         raise Fail("--ref needs --reason, --by (the person who decided) and --quote (their own words)")
     found = [(name, num) for name, num in resolve.items() if re.search(SX.id_pattern(num), a.ref)]
     if len(found) != 1:
@@ -2306,7 +2306,7 @@ def _record_reference(r: Path, a, d: Path, resolve: dict) -> int:
     f = r / "design" / "refs-literal.json"
     doc = rj(f) if f.exists() else {"literal": []}
     doc.setdefault("reference", []).append({"site": a.site, "target": name, "number": num, "context": a.ref, "reason": a.reason,
-                                            "by": a.by, "quote": a.quote.strip(), "date": datetime.now().astimezone().date().isoformat()})
+                                            "by": a.by.strip(), "quote": a.quote.strip(), "date": datetime.now().astimezone().date().isoformat()})
     wj(f, doc)
     SX.load_literal(r)                                       # the decision holds for the rest of this run too
     for path, new in targets:
@@ -4498,6 +4498,10 @@ def _main(argv=None) -> int:
         return 0
     r = root()
     who = PP.decision(a)
+    if who == "" and a.cmd == "refs":           # refs names the person in --by; the other commands require a name
+        raise Fail("--keep / --ref need --by: the name of the person who decided (I4)")
+    if who == "":                               # argparse requires the name; a blank one is nobody (I4)
+        raise Fail("the name of the person who decided is blank — nothing recorded (I4)")
     if who:                                     # a decision record: the person types at their own terminal (I4)
         why = PP.confirm(who, PP.summary(a), "your name as it is recorded")
         if why:

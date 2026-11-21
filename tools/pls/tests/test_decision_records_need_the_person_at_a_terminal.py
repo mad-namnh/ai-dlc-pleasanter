@@ -61,7 +61,8 @@ class DecisionNeedsThePersonTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(GT.load(self.r), [])
         self.assertIn("no terminal to type the confirmation — nothing recorded", out)
-        self.assertIn("python pls.py gate G1 --decision rejected --approver Nam --item REQ-001 --quote 'not yet'", out)
+        quoted = '"not yet"' if os.name == "nt" else "'not yet'"           # pasted into the person's own terminal
+        self.assertIn(f"python pls.py gate G1 --decision rejected --approver Nam --item REQ-001 --quote {quoted}", out)
 
     def test_the_person_types_their_name_at_a_terminal(self):
         code, out = self.run_pls(GATE, Terminal("Taro\n"))            # another name: not the approver's confirmation
@@ -83,6 +84,20 @@ class DecisionNeedsThePersonTest(unittest.TestCase):
                 code, out = self.run_pls(argv, io.StringIO(""))
                 self.assertEqual(code, 2)
                 self.assertIn("no terminal to type the confirmation — nothing recorded", out)
+        written = [p.relative_to(self.r).as_posix() for p in self.r.rglob("*") if p.is_file()]
+        self.assertEqual([p for p in written if not p.startswith("ops/log/")], ["CLAUDE.md", "environments.json"])
+
+    def test_a_blank_name_is_nobody_and_records_nothing(self):
+        # `--by " "` once skipped the typed confirmation of refs and wrote "by": " " (review 2026-11-21, F1)
+        for argv in (["refs", "--site", "anken", "--keep", "x = 797;", "--reason", "r", "--by", " ", "--quote", "q"],
+                     ["refs", "--site", "anken", "--ref", "x = 797;", "--reason", "r", "--by", "\t", "--quote", "q"],
+                     ["refs", "--site", "anken", "--keep", "x = 797;", "--reason", "r", "--quote", "q"],
+                     ["gate", "G1", "--decision", "rejected", "--approver", " ", "--item", "REQ-001", "--quote", "x"],
+                     ["jobs-verified", "R-1", "--by", "  ", "--quote", "copied"]):
+            with self.subTest(argv=argv[:2]):
+                code, out = self.run_pls(argv, Terminal(" \n"))
+                self.assertEqual(code, 2)
+                self.assertTrue("blank" in out or "need --by" in out, out)
         written = [p.relative_to(self.r).as_posix() for p in self.r.rglob("*") if p.is_file()]
         self.assertEqual([p for p in written if not p.startswith("ops/log/")], ["CLAUDE.md", "environments.json"])
 

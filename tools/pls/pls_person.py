@@ -11,7 +11,9 @@ project hook asks before such programs, and the person's own permission settings
 """
 from __future__ import annotations
 
+import os
 import shlex
+import subprocess
 import sys
 
 # (command, how the person who decides is named on the command line); refs records only with --keep or --ref
@@ -39,7 +41,8 @@ def confirm(token: str, what: str, label: str) -> str:
 
 
 def decision(a) -> str | None:
-    """The name of the person a parsed command records a decision for, or None when it records none."""
+    """The name of the person a parsed command records a decision for ('' when the option is missing or blank), or
+    None when the command records no decision. A blank name is refused by the caller, never passed on unconfirmed."""
     field = DECISION_COMMANDS.get(getattr(a, "cmd", ""))
     if not field or (a.cmd == "refs" and not (a.keep or a.ref)):
         return None
@@ -47,7 +50,10 @@ def decision(a) -> str | None:
 
 
 def command_line(argv: list[str]) -> str:
-    """The command as the person pastes it into their own terminal."""
+    """The command as the person pastes it into their own terminal: double quotes on Windows (cmd, PowerShell and Git
+    Bash all read them), POSIX quoting elsewhere."""
+    if os.name == "nt":
+        return "python pls.py " + subprocess.list2cmdline(argv)
     return "python pls.py " + " ".join(shlex.quote(x) for x in argv)
 
 

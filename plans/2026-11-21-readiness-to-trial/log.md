@@ -20,3 +20,8 @@ Counts: subagent calls (not eval runs) 1/6 · review rounds 0/2 · fix attempts 
 - 2026-11-21 | Parent check (archive of 62cef79): new module → FAILED (errors=5). Suites: py3.12 `Ran 894 … OK` exit 0; py3.10 `Ran 894 … OK (skipped=2)` exit 0; node 16/16 exit 0.
 - 2026-11-21 | Commit c930a99: item 4.
 - 2026-11-21 | Item 5 (N-06): `pls status` warns on a missing `.github/CODEOWNERS`. Parent check (full archive of c930a99): only the new test fails (failures=1). Suites: py3.12 `Ran 895 … OK` exit 0; node 16/16 exit 0; py3.10 `Ran 895 … OK (skipped=2)` exit 0.
+- 2026-11-21 | Commit 5e58d2c: item 5.
+- 2026-11-21 | Review round 1 (`pls-x-reviewer`, opus, high; call 2/6, round 1/2): accept with fixes — `review.md`. git status unchanged after the call.
+- 2026-11-21 | Rubric patch prepared in scratch (`_agent-scratch/rtt-rubrics/`) during the review (no repo change): P5 case 002, lifecycle case 004.
+- 2026-11-21 | Nam (AskUserQuestion): lifecycle "Case 001–008, k=3 (Recommended)"; trial app "App có sẵn" (adds onboarding, spec-recovery, P3 script evals, k=3); baseline P1 "1 case × k=3 (Recommended)"; F2 "Kiểm soát ngoài máy (Recommended)".
+- 2026-11-21 | Fix F1 (review): a blank decision name is refused in `_main` before anything else; `refs` strips `--by`; hand-over command quoted with `list2cmdline` on Windows (F9). Parent check (archive 5e58d2c): the new blank-name test fails — on the parent `refs --by " "` passed the confirmation and stopped only at the missing site. Suites: py3.12 `Ran 896 … OK` exit 0; node 16/16 exit 0; py3.10 `Ran 896 … OK (skipped=2)` exit 0.
