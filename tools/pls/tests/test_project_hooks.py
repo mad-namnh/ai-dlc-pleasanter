@@ -137,7 +137,7 @@ class PureTest(unittest.TestCase):
         f = self.root / ".claude/settings.json"
         f.parent.mkdir()
         f.write_bytes(b"\xef\xbb\xbf" + json.dumps({"permissions": {}}).encode())
-        self.assertEqual(HK.install(f), ["PreToolUse", "PostToolUse", "Stop", "SessionStart", "PreModelSwitch", "model"])
+        self.assertEqual(HK.install(f), ["PreToolUse", "PostToolUse", "Stop", "SessionStart", "PreModelSwitch", "permissions", "model"])
         before = f.read_bytes()
         self.assertEqual(HK.install(f), [])
         self.assertEqual(f.read_bytes(), before)
@@ -153,7 +153,7 @@ class PureTest(unittest.TestCase):
         old = {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": 'python "${CLAUDE_PROJECT_DIR}/pls.py" hook pre'}]}
         other = {"matcher": "Bash", "hooks": [{"type": "command", "command": "my-own-check"}]}
         f.write_text(json.dumps({"hooks": {"PreToolUse": [old, other]}}), encoding="utf-8")
-        self.assertEqual(HK.install(f), ["PreToolUse", "PostToolUse", "Stop", "SessionStart", "PreModelSwitch", "model"])
+        self.assertEqual(HK.install(f), ["PreToolUse", "PostToolUse", "Stop", "SessionStart", "PreModelSwitch", "permissions", "model"])
         pre = json.loads(f.read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
         self.assertIn(other, pre)
         self.assertNotIn(old, pre)
@@ -173,10 +173,11 @@ class PureTest(unittest.TestCase):
         f.write_text(json.dumps({"permissions": {"allow": ["Read"]},
                                  "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "x"}]}]}}),
                      encoding="utf-8")
-        self.assertEqual(HK.install(f), ["PreToolUse", "PostToolUse", "Stop", "SessionStart", "PreModelSwitch", "model"])
+        self.assertEqual(HK.install(f), ["PreToolUse", "PostToolUse", "Stop", "SessionStart", "PreModelSwitch", "permissions", "model"])
         self.assertEqual(HK.install(f), [])
         data = json.loads(f.read_text(encoding="utf-8"))
-        self.assertEqual(data["permissions"], {"allow": ["Read"]})
+        self.assertEqual(data["permissions"]["allow"], ["Read"])            # kept; the template's rules are added
+        self.assertEqual(data["permissions"]["deny"], HK.template_permissions()["deny"])
         self.assertEqual(len(data["hooks"]["PreToolUse"]), 2)
 
 

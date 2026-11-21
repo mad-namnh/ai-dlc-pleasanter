@@ -84,6 +84,9 @@ SETTINGS = {
                       "hooks": [{"type": "command", "command": HOOK_CMD + "start || true", "timeout": 60}]}],
     "PreModelSwitch": [{"hooks": [{"type": "command", "command": HOOK_CMD + "model || true", "timeout": 30}]}],
 }
+# the permission rules every project carries (TD-29): read from the project template, so `pls init` and an upgrade by
+# `pls hook install` / `pls skills sync` give a project the same deny / ask rules
+TEMPLATE_SETTINGS = Path(__file__).resolve().parents[2] / "templates" / "project" / ".claude" / "settings.json"
 DEFAULT_MODEL = "opus"          # every phase of a project runs on the model its skills were evaluated on (ADR-0031)
 
 
@@ -298,8 +301,9 @@ def model_switch(root: Path, event: dict) -> dict | None:
 
 
 def install(settings_file: Path) -> list[str]:
-    """Add or update the hooks of this module in a settings file, and the project's model when it names none; returns
-    the events written (and "model" when the model was set). Entries of other hooks
+    """Add or update the hooks of this module in a settings file, the template's deny / ask permission rules it lacks,
+    and the project's model when it names none; returns the events written (and "permissions" / "model" when those
+    were added). Entries of other hooks
     are kept as they are; this module's own entries (a command that runs `pls.py" hook`) are replaced by the current
     ones when they differ, so a later change of the hook command reaches projects that already have hooks."""
     data = _read(settings_file)
@@ -335,8 +339,8 @@ def problems(settings_file: Path) -> list[str]:
         stale = _merge(settings_file, data)
     except ValueError as ex:
         return [str(ex)]
-    found = [] if not stale else [f"{rel}: hooks missing or older than this framework ({', '.join(stale)}) — the "
-                                  "person runs `pls hook install` and commits the file"]
+    found = [] if not stale else [f"{rel}: hooks or permission rules missing or older than this framework "
+                                  f"({', '.join(stale)}) — the person runs `pls hook install` and commits the file"]
     # `disableAllHooks` switches every hook off (key named in the Claude Code settings documentation; whether a
     # managed policy can do the same is not checked here); the local file is the person's own and stays uncommitted
     for name in ("settings.json", "settings.local.json"):
@@ -375,11 +379,43 @@ def _merge(settings_file: Path, data: dict) -> list[str]:
             continue                                 # already current
         have[:] = new
         added.append(event)
+    if _merge_permissions(settings_file, data):
+        added.append("permissions")
     m = data.get("model")
     if not (isinstance(m, str) and m.strip()):        # the project's model; a value the person set is kept (ADR-0031)
         data["model"] = DEFAULT_MODEL
         added.append("model")
     return added
+
+
+def template_permissions() -> dict[str, list[str]]:
+    """The `deny` and `ask` rules of the project template ({} when the framework has none)."""
+    try:
+        perms = json.loads(TEMPLATE_SETTINGS.read_text(encoding="utf-8-sig")).get("permissions") or {}
+    except (OSError, ValueError):
+        return {}
+    return {k: [x for x in perms.get(k) or [] if isinstance(x, str)] for k in ("deny", "ask")}
+
+
+def _merge_permissions(settings_file: Path, data: dict) -> bool:
+    """Add the template's deny / ask rules that `data` lacks, in place; the person's own rules (allow ones included)
+    are kept as they are and never removed. True when a rule was added."""
+    want = template_permissions()
+    if not any(want.values()):
+        return False
+    perms = data.setdefault("permissions", {})
+    if not isinstance(perms, dict):
+        raise ValueError(f"{settings_file}: permissions is not an object — fix it, then run pls hook install")
+    changed = False
+    for kind, rules in want.items():
+        have = perms.setdefault(kind, [])
+        if not isinstance(have, list):
+            raise ValueError(f"{settings_file}: permissions.{kind} is not a list — fix it, then run pls hook install")
+        for rule in rules:
+            if rule not in have:
+                have.append(rule)
+                changed = True
+    return changed
 
 
 def _bash() -> str | None:
