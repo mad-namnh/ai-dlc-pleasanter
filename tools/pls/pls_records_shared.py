@@ -30,7 +30,9 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -54,6 +56,31 @@ def _home() -> Path:
     return Path.home()
 
 
+def _program_folders() -> list[Path]:
+    """Folders only an administrator changes: Program Files and the Windows folder; /usr, /bin, /opt elsewhere."""
+    if os.name == "nt":
+        names = ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "SystemRoot")
+        return [Path(os.environ[n]) for n in names if os.environ.get(n)]
+    return [Path(x) for x in ("/usr", "/bin", "/opt", "/Library", "/System", "/nix/store")]
+
+
+def _installed_out_of_reach(p: Path) -> bool:
+    """The program lies in this user's home or in a program folder (not in a folder another user may write)."""
+    if _inside_home(p):
+        return True
+    try:
+        rp = p.resolve()
+    except OSError:
+        return False
+    for base in _program_folders():
+        try:
+            rp.relative_to(base.resolve())
+            return True
+        except (ValueError, OSError):
+            continue
+    return False
+
+
 def _inside_home(p: Path) -> bool:
     """The folder lies in this OS user's home folder (another standard user cannot change it there)."""
     try:
@@ -75,15 +102,19 @@ def agent_session_problem(root: Path, framework: Path | None = None) -> str | No
         return ("pls runs inside Claude Code — a write outside dev runs as the release user, in their own terminal "
                 "(docs/setup.md, \"The release user\")")
     home = _home()
-    base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude") / "projects"
-    if base.is_dir() and any(base.iterdir()):
-        return (f"this OS user runs Claude Code ({base} lists projects) — a write outside dev runs as the release "
-                "user, who never runs Claude Code (docs/setup.md, \"The release user\")")
+    for base in {home / ".claude" / "projects", Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude") / "projects"}:
+        if base.is_dir() and any(base.iterdir()):
+            return (f"this OS user runs Claude Code ({base} lists projects) — a write outside dev runs as the release "
+                    "user, who never runs Claude Code (docs/setup.md, \"The release user\")")
     for what, p in (("the project", root), ("the framework", framework)):
         if p is not None and not _inside_home(p):
             return (f"{what} ({p}) is outside this user's home folder ({home}) — another user may be able to change "
                     "it; the release user keeps the framework and the project clone in their own profile "
                     "(docs/setup.md, \"The release user\")")
+    for what, p in (("python", Path(sys.executable)), ("git", Path(shutil.which("git") or "git"))):
+        if not _installed_out_of_reach(p):
+            return (f"{what} runs from {p}, outside this user's home and the system's program folders — another user "
+                    "may be able to replace it; install it under Program Files (docs/setup.md, \"The release user\")")
     return None
 
 

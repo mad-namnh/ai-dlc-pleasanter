@@ -38,7 +38,8 @@ Each entry: what changes for a project, and what a project must do after `pls sk
   reviewed-main check takes only the exact `refs/heads/main`, compares the files under `gates/` (line endings aside),
   and refuses redirected `upload-pack` / `insteadOf`; a stg role shown as dev here counts only when the reviewed main
   says so. `pls test --env stg` without `--release` gets the same checks. After upgrading: add `gates/** -text` to
-  the project's `.gitattributes` (the template has it).
+  the project's `.gitattributes` (the template has it), commit it, and in every existing clone check `gates/` out
+  again (`git rm -r -q --cached gates` then `git reset -q --hard`, with nothing uncommitted) or clone afresh.
 - **Hook:** more spellings of pseudo-terminal programs and direct imports of pls are asked; PowerShell near protected
   paths runs only reading commands; the `design/` folder itself is protected; more glob spellings and key file names
   are denied. The command handed to the person is quoted for PowerShell on Windows.

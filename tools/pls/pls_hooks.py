@@ -85,7 +85,8 @@ PTY = re.compile(
     r"""|conin\$|writeconsoleinput|createpseudoconsole|sendkeys|wscript\.shell|keybd_event""",
     re.IGNORECASE)
 # the same as code, asked only when the command runs an interpreter (a commit message that names them is not code)
-INTERPRETER = re.compile(r"(?:^|[\s;&|(`{/\\])(?:python3?|py|node|pwsh|powershell|perl|ruby|deno|bun)(?:\.exe)?"
+INTERPRETER = re.compile(r"(?:^|[\s;&|(`{/\\])(?:python[\d.]*w?|py|pypy[\d.]*|ipython\d*|jupyter|node|pwsh|powershell"
+                         r"|perl|ruby|deno|bun)(?:\.exe)?"
                          r"(?=$|[\s;&|)}])|\.py\b|\.ps1\b|\.js\b|-comobject|add-type", re.IGNORECASE)
 PTY_CODE = re.compile(
     r"""\b(?:import|from)\s+(?:[\w.]+\s*(?:as\s+\w+\s*)?,\s*)*(?:pty|pexpect|winpty|ptyprocess)\b|\bpty\.\w+"""
@@ -566,7 +567,7 @@ def _powershell_problem(cmd: str, root_name: str = "") -> str | None:
             name = SH._name(ws[0])
             sub = next((w for w in ws[1:] if not w.startswith("-")), "")
             if not (name in _PS_READ or name == "git" and sub in SH._GIT_READ or SH._runs_pls(name, ws[1:])
-                    or ws[0].startswith("$") and "=" not in ws[1:2]):   # an expression such as $_.Name, not an assignment
+                    or len(ws) == 1 and re.fullmatch(r"\$\w+(?:\.\w+)*", ws[0])):   # a member expression ($_.Name) only
                 return f"{ws[0]} is not a reading command, and the command names a protected path"
     for k, ws in enumerate(parts):                           # the destructive commands of the Bash rules
         name = SH._name(ws[0])

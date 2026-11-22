@@ -115,9 +115,13 @@ controls are added:
   without elevation. `pls` refuses a write outside dev inside Claude Code, for a user with a Claude Code configuration
   listing projects, and with the project or framework outside the user's home. The role of an environment is taken
   from the reviewed main as last fetched when it says stg / prod and the files say dev (a record added or deleted),
-  local git only. Gate records compare line endings aside (`gates/** -text` in the template). Limits: the separation
-  is set up by the owner and checked by traces, not proven by `pls`; an elevated agent or a shared administrator
-  account defeats it; not verified on macOS / Linux.
+  local git only. Gate records compare line endings aside (`gates/** -text` in the template). Conditions (review
+  cycle 2 round 2; Nam 2026-11-22, "Điều kiện chặt (Recommended)"): the everyday user is a standard user (UAC is not a
+  boundary for an administrator); the release user signs in to a session of its own — `runas` into the everyday
+  desktop is not separation (input injection, key logging, clipboard); Python and git are installed where the everyday
+  user cannot write (`pls` refuses a `python` / `git` outside the user's home and the program folders). Limits: the
+  setup is the owner's, checked by traces, not proven by `pls`; `reviewed_roles` trusts the local `origin/main` of the
+  release clone; not verified on macOS / Linux.
 - **TB-2 / TB-3.** `--yes` is refused outside dev (`apply`, `bootstrap`, `migrate`, and `test` without `--release`):
   a write to stg is always confirmed by the person typing the release id (or the environment name) at a terminal.
 

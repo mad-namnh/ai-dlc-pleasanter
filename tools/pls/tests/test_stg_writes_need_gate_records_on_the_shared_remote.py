@@ -48,8 +48,11 @@ class RecordsSharedTest(unittest.TestCase):
         os.environ.pop("CLAUDECODE", None)
         self.home = mock.patch("pls_records_shared._inside_home", lambda p: True)   # the release user's own folders
         self.home.start()
+        self.home_dir = mock.patch("pls_records_shared._home", lambda: self.base / "release-home")   # no ~/.claude there
+        self.home_dir.start()
 
     def tearDown(self):
+        self.home_dir.stop()
         self.home.stop()
         self.env.stop()
         self.t.cleanup()
