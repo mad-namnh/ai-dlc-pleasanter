@@ -51,16 +51,26 @@ class ReleaseUserConditionsTest(unittest.TestCase):
     def test_python_or_git_outside_home_and_program_folders_is_refused(self):
         proj = self.base / "home" / "proj"
         shared = self.base / "tools-anyone-writes"
+        pf_python = self.base / "Program Files" / "Python"
+        pf_git = str(self.base / "Program Files" / "Git" / "git.exe")
+
+        def python_at(exe: Path, base: Path):
+            """sys as a python at `exe` whose interpreter and standard library come from `base` (a venv when apart)."""
+            return mock.patch.multiple(RS.sys, executable=str(exe), _base_executable=str(base / "python.exe"),
+                                       base_prefix=str(base), create=True)
+
         with mock.patch.object(RS, "_program_folders", lambda: [self.base / "Program Files"]):
-            with mock.patch.object(RS.sys, "executable", str(shared / "python.exe")), \
-                    mock.patch.object(RS.shutil, "which", lambda n: str(self.base / "Program Files" / "Git" / "git.exe")):
+            with python_at(shared / "python.exe", shared), mock.patch.object(RS.shutil, "which", lambda n: pf_git):
                 self.assertIn("python runs from", RS.agent_session_problem(proj))
-            with mock.patch.object(RS.sys, "executable", str(self.base / "home" / "py" / "python.exe")), \
+            with python_at(pf_python / "python.exe", pf_python), \
                     mock.patch.object(RS.shutil, "which", lambda n: str(shared / "git.exe")):
                 self.assertIn("git runs from", RS.agent_session_problem(proj))
-            with mock.patch.object(RS.sys, "executable", str(self.base / "Program Files" / "Python" / "python.exe")), \
-                    mock.patch.object(RS.shutil, "which", lambda n: str(self.base / "Program Files" / "Git" / "git.exe")):
+            with python_at(pf_python / "python.exe", pf_python), mock.patch.object(RS.shutil, "which", lambda n: pf_git):
                 self.assertIsNone(RS.agent_session_problem(proj))
+            # review cycle 3, F-1: a venv in this user's home over a base python another user can change
+            with python_at(self.base / "home" / "venv" / "Scripts" / "python.exe", shared), \
+                    mock.patch.object(RS.shutil, "which", lambda n: pf_git):
+                self.assertIn("python (base of the virtual environment) runs from", RS.agent_session_problem(proj))
 
     def test_records_shared_or_refuse_names_the_framework(self):
         with mock.patch.object(RS, "problem", lambda root: RS.FRAMEWORK and f"framework {RS.FRAMEWORK}"):
@@ -105,6 +115,12 @@ class SandboxAliasOfAReviewedStgTest(unittest.TestCase):
             self.assertIn("has the role 'stg' on the reviewed main", str(ctx.exception))
             with mock.patch.object(RS, "reviewed_roles", lambda root: None):
                 self.assertEqual(H.load_connection(r, "dev-x")["url"], "http://127.0.0.1:9")
+                # review cycle 3, F-7: the base's own role record, also without a shared remote
+                with mock.patch("pls_profile_records.latest", lambda root, field, env=None: {"value": "stg"}
+                                if env == "stg" else None):
+                    with self.assertRaises(H.TransportError) as ctx:
+                        H.load_connection(r, "dev-x")
+                self.assertIn("is recorded with the role 'stg'", str(ctx.exception))
 
 
 class HookRegressionsTest(unittest.TestCase):
@@ -127,6 +143,12 @@ class HookRegressionsTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.answer("PowerShell", cmd), "deny")
         self.assertIsNone(self.answer("PowerShell", "Get-ChildItem gates | ForEach-Object { $_.Name }"))
+        # review cycle 3, P-1: a reading cmdlet whose sub-expression runs a writer near protected paths
+        for cmd in ("cat $(python -c \"open('gates/x.json','w').write('1')\")", "Get-Content (python -c \"x\") gates/a.json",
+                    "Write-Output (node -e \"require('fs').writeFileSync('gates/x.json','1')\")"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.answer("PowerShell", cmd), "deny")
+        self.assertEqual(self.answer("PowerShell", "Remove-Item -Recurse -Force (Get-Location)"), "deny")
 
     def test_interpreter_spellings_get_the_code_rules(self):
         for cmd in ("python3.12 -c \"import importlib as i; i.import_module('pls_person').typed=len\"",
@@ -136,7 +158,34 @@ class HookRegressionsTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.answer("Bash", cmd), "ask")
         self.assertIsNone(self.answer("Bash", "git commit -m 'import pls templates'"))
+        for cmd in ('python3.13t -c "import pls_person"', 'xonsh -c "import pls_person"'):   # review cycle 3, F-4
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.answer("Bash", cmd), "ask")
 
+
+class HandOverNoteTest(unittest.TestCase):
+    """Review cycle 3, F-5: a double quote in a handed-over command is named for Windows PowerShell 5.1."""
+
+    def test_the_note_names_dropping_and_splitting(self):
+        import pls_person as PP
+        line = PP.command_line(["gate", "G1", "--quote", 'say "no"'])
+        self.assertIn("drops it or splits the argument", PP.quote_note(line, True))
+        self.assertEqual(PP.quote_note(line, False), "")
+        self.assertEqual(PP.quote_note(PP.command_line(["gate", "G1", "--quote", "no"]), True), "")
+        with tempfile.TemporaryDirectory() as d:        # and pls hands it over with the refusal
+            r = Path(d)
+            (r / "CLAUDE.md").write_text("| Item | Value |\n|---|---|\n| Approvers | G1, G4: Nam |\n", encoding="utf-8")
+            (r / "environments.json").write_text(json.dumps({"envs": {}}), encoding="utf-8")
+            cwd = os.getcwd()
+            os.chdir(r)
+            try:
+                with mock.patch.object(PP, "quote_note", lambda line, windows: " NOTE"), \
+                        mock.patch("sys.stdin", io.StringIO("")), self.assertRaises(pls.Fail) as ctx:
+                    pls.main(["gate", "G1", "--decision", "rejected", "--approver", "Nam", "--item", "REQ-1",
+                              "--quote", 'say "no"'])
+                self.assertTrue(str(ctx.exception).endswith(" NOTE"))
+            finally:
+                os.chdir(cwd)
 
 if __name__ == "__main__":
     unittest.main()

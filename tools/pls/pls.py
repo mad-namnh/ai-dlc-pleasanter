@@ -4517,8 +4517,7 @@ def _main(argv=None) -> int:
         why = PP.confirm(who, PP.summary(a), "your name as it is recorded")
         if why:
             line = PP.command_line(list(argv or sys.argv[1:]))
-            note = ("\n  (it contains a double quote: Windows PowerShell 5.1 drops it — run it in PowerShell 7 or Git Bash)"
-                    if os.name == "nt" and '"' in line else "")
+            note = PP.quote_note(line, os.name == "nt")
             raise Fail(f"{why} — nothing recorded. A decision is recorded only by the person who made it, typing at "
                        f"their own terminal (I4); hand them the command:\n  {line}{note}")
     try:

@@ -57,10 +57,12 @@ def _home() -> Path:
 
 
 def _program_folders() -> list[Path]:
-    """Folders only an administrator changes: Program Files and the Windows folder; /usr, /bin, /opt elsewhere."""
+    """Windows: the Program Files folders and System32, which a standard user cannot change (other folders under the
+    Windows folder, e.g. Temp, can be written). Elsewhere: /usr, /bin, /opt … by prefix only — not an ownership check
+    (Homebrew's prefix belongs to the user who installed it; macOS / Linux not verified)."""
     if os.name == "nt":
-        names = ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "SystemRoot")
-        return [Path(os.environ[n]) for n in names if os.environ.get(n)]
+        out = [Path(os.environ[n]) for n in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432") if os.environ.get(n)]
+        return out + ([Path(os.environ["SystemRoot"]) / "System32"] if os.environ.get("SystemRoot") else [])
     return [Path(x) for x in ("/usr", "/bin", "/opt", "/Library", "/System", "/nix/store")]
 
 
@@ -111,7 +113,10 @@ def agent_session_problem(root: Path, framework: Path | None = None) -> str | No
             return (f"{what} ({p}) is outside this user's home folder ({home}) — another user may be able to change "
                     "it; the release user keeps the framework and the project clone in their own profile "
                     "(docs/setup.md, \"The release user\")")
-    for what, p in (("python", Path(sys.executable)), ("git", Path(shutil.which("git") or "git"))):
+    # a virtual environment's python.exe is a launcher: the interpreter and the standard library load from its base
+    base = Path(getattr(sys, "_base_executable", "") or sys.executable)
+    for what, p in (("python", Path(sys.executable)), ("python (base of the virtual environment)", base),
+                    ("python's standard library", Path(sys.base_prefix)), ("git", Path(shutil.which("git") or "git"))):
         if not _installed_out_of_reach(p):
             return (f"{what} runs from {p}, outside this user's home and the system's program folders — another user "
                     "may be able to replace it; install it under Program Files (docs/setup.md, \"The release user\")")

@@ -78,3 +78,21 @@ Parent: 9 failures, 1 error of 38. **Verdict: reject.** F1, F2, F5 code works; F
 | R2-10 | Low | PowerShell 5.1 passes `"` inside arguments unescaped — not verified | open |
 
 Stop point (agent-rules §1 item 8): High open after round 2 of cycle 2 → stopped, reported to Nam. Subagent calls 5/6.
+
+## Cycle 3 — `9b85f4b..45d629a` (1 commit)
+
+Nam 2026-11-22: "Điều kiện chặt (Recommended)", budget raised to 7 calls ("Thêm 1 vòng review + chấm lại"). Reviewer:
+`pls-x-reviewer`, opus, high. `git status` unchanged. py `Ran 930 … OK`, node 16/16; parent 11 failures, 2 errors;
+mutations of the four new checks all caught. **Verdict: accept with fixes** — no Critical or High.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| F-1 | Medium | a venv over a writable base Python passes the python check (`sys.executable` only) | fixed after review: base interpreter checked |
+| P-1 | Medium | existing: a reading cmdlet with a sub-expression runs a writer near protected paths (`cat $(python -c …)`) | fixed after review: `(` / `$(` split too |
+| F-2 | Low | program-folder list broader than its docstring (`SystemRoot` subfolders, Homebrew) | fixed: System32 instead of SystemRoot; docstring states POSIX prefixes are not ownership checks |
+| F-3 | Low | new false positives (`Where-Object { $_.Length -gt 0 }`) | kept: fails closed; the person can allow it |
+| F-4 | Low | `python3.13t`, `xonsh` missed; commit message naming jupyter asked | fixed the first two; the last kept (fails safe) |
+| F-5 | Low | PowerShell 5.1 note says "drops", it also splits; no test | fixed + test |
+| F-6 | Low | CHANGELOG and P5 lag the release-user conditions | fixed |
+| F-7 | Low | alias check does not read the base's local role record | fixed |
+| P-2 | Low | `_home()` follows USERPROFILE | kept: the release user's environment is its own (threat model) |

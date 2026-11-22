@@ -62,6 +62,15 @@ def command_line(argv: list[str]) -> str:
     return "python pls.py " + " ".join(shlex.quote(x) for x in argv)
 
 
+def quote_note(line: str, windows: bool) -> str:
+    """A note under a handed-over command that holds a double quote, on Windows: Windows PowerShell 5.1 passes it to
+    python without escaping, so the quote is dropped or the argument split there (observed by the review of 2026-11-22 on PowerShell 5.1)."""
+    if not (windows and '"' in line):
+        return ""
+    return ("\n  (it contains a double quote: Windows PowerShell 5.1 drops it or splits the argument there — run it in "
+            "PowerShell 7 or Git Bash)")
+
+
 def summary(a) -> str:
     """What the record will say, shown before the person types."""
     if a.cmd == "gate":

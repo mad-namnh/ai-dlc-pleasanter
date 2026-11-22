@@ -85,8 +85,8 @@ PTY = re.compile(
     r"""|conin\$|writeconsoleinput|createpseudoconsole|sendkeys|wscript\.shell|keybd_event""",
     re.IGNORECASE)
 # the same as code, asked only when the command runs an interpreter (a commit message that names them is not code)
-INTERPRETER = re.compile(r"(?:^|[\s;&|(`{/\\])(?:python[\d.]*w?|py|pypy[\d.]*|ipython\d*|jupyter|node|pwsh|powershell"
-                         r"|perl|ruby|deno|bun)(?:\.exe)?"
+INTERPRETER = re.compile(r"(?:^|[\s;&|(`{/\\])(?:python[\d.]*t?w?|py|pypy[\d.]*|ipython\d*|jupyter|xonsh|node|pwsh"
+                         r"|powershell|perl|ruby|deno|bun)(?:\.exe)?"
                          r"(?=$|[\s;&|)}])|\.py\b|\.ps1\b|\.js\b|-comobject|add-type", re.IGNORECASE)
 PTY_CODE = re.compile(
     r"""\b(?:import|from)\s+(?:[\w.]+\s*(?:as\s+\w+\s*)?,\s*)*(?:pty|pexpect|winpty|ptyprocess)\b|\bpty\.\w+"""
@@ -560,10 +560,12 @@ def _powershell_problem(cmd: str, root_name: str = "") -> str | None:
         return ".pls/ and the machine-profile folders hold keys and connections: agents never read or copy them " \
                "(CLAUDE.md, Mandatory 1)"
     parts = [x.split() for x in re.split(r"[;|&\n{}]+", plain) if x.split()]   # a script block's commands too
+    # for the reading-commands rule also a sub-expression's commands: `cat $(python -c …)` runs python
+    inner = [x.split() for x in re.split(r"[;|&\n{}()]+|\$(?=\()", plain) if x.split()]
     if any(SH._path_protected(w) for w in words):            # as the Bash rules: only reading commands there
         if _PS_WRITES.search(plain):
             return "a PowerShell command that changes files names a protected path"
-        for ws in parts:
+        for ws in inner:
             name = SH._name(ws[0])
             sub = next((w for w in ws[1:] if not w.startswith("-")), "")
             if not (name in _PS_READ or name == "git" and sub in SH._GIT_READ or SH._runs_pls(name, ws[1:])

@@ -34,7 +34,10 @@ Each entry: what changes for a project, and what a project must do after `pls sk
   deny rule). Text rules — a guardrail, not a boundary.
 - **Release user for stg:** a write outside dev is refused inside Claude Code, for an OS user whose Claude Code
   configuration lists projects, and when the project or framework lies outside the user's home; the owner releases as
-  a separate non-administrator user that never runs Claude Code (docs/setup.md, "The release user"). The
+  a separate non-administrator user that never runs Claude Code, signed in to a session of its own (not `runas`),
+  while the everyday user is a standard user (docs/setup.md, "The release user"). A write outside dev also refuses
+  when `python` (or its virtual environment's base) or `git` runs from a folder outside the user's home and Program
+  Files — a Python in `C:\Python312` is refused; and a sandbox alias of an environment recorded as stg / prod. The
   reviewed-main check takes only the exact `refs/heads/main`, compares the files under `gates/` (line endings aside),
   and refuses redirected `upload-pack` / `insteadOf`; a stg role shown as dev here counts only when the reviewed main
   says so. `pls test --env stg` without `--release` gets the same checks. After upgrading: add `gates/** -text` to
