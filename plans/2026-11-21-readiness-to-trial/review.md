@@ -56,3 +56,25 @@ Criteria 1 and 6 met; 2 met as worded; 3 not met; 4 partly; 5 mostly.
 | F7 | Low | new false positives (commit messages naming pls / importlib; `cp x design/`, `mkdir -p design`) | open |
 | F8 | Low | typographic quotes, `@x`, `a,b` not PowerShell-safe | open |
 | F9 | Low | trace check misses a parent-folder session; naming of non-ASCII paths unverified | open |
+
+## Cycle 2, round 2 — `ce04d26..f3ebd55` (1 commit)
+
+Reviewer: `pls-x-reviewer`, opus, high; threat model: an agent running any program as the everyday user without
+elevation, release user's profile protected by the OS. `git status` unchanged. Suites: py `Ran 923 … OK`, node 16/16.
+Parent: 9 failures, 1 error of 38. **Verdict: reject.** F1, F2, F5 code works; F3 code met, docs not.
+
+| # | Sev | Finding | State |
+|---|---|---|---|
+| R2-1 | High | setup offers `runas /user:pls-release`: that console sits on the everyday desktop — SendInput / SendKeys, key logging and the clipboard reach it (Windows separates windows by integrity level, not user). Not probed | open — owner setup: separate sign-in session only |
+| R2-2 | High | "UAC on" is not a boundary: an administrator everyday user with default UAC can auto-elevate and reach the release profile. Not probed | open — owner setup: everyday user is a standard user |
+| R2-3 | Medium | Python, git and PATH folders writable by the everyday user run code as the release user | open — docs condition; optional check |
+| R2-4 | Medium | regression: PowerShell parts starting with `$` exempted (`$(python -c …)`, `$p='python'; & $p …`) — parent denied | open |
+| R2-5 | Medium | regression: `INTERPRETER` misses `python3.12`, `pythonw`, `pypy3`, `ipython`, `env python3.11`, `python3.12 -` — parent asked | open |
+| R2-11 | Medium | existing: a sandbox alias of stg (`sandbox_of: stg`, `connection: stg`) reads the base role from environments.json, not the reviewed role | open |
+| R2-6 | Low | `reviewed_roles` trusts local refs (delete `origin/main` ref → accepted) | open |
+| R2-7 | Low | `CLAUDE_CONFIG_DIR` replaces `~/.claude` instead of adding to it; home from USERPROFILE | open |
+| R2-8 | Low | existing CRLF clones need a re-checkout of `gates/` after `gates/** -text` | open |
+| R2-9 | Low | F5 call and `RS.FRAMEWORK` line not covered by a test (mutation survived) | open |
+| R2-10 | Low | PowerShell 5.1 passes `"` inside arguments unescaped — not verified | open |
+
+Stop point (agent-rules §1 item 8): High open after round 2 of cycle 2 → stopped, reported to Nam. Subagent calls 5/6.
