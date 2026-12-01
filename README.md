@@ -250,7 +250,7 @@ refuses `--yes` outside dev, so the person types the release id there.
 
 ## 8. Release to stg (owner)
 
-Only the owner (or a G4 delegate with an end date) has a stg key with `allow_write`. **Keep that key out of every Claude Code session:** an `env:` key in `.pls/connections.json`, with the variable set only in a separate terminal where you run `pls apply` yourself — never in a file and never in the environment Claude Code starts from (an agent runs as your OS user and can read any file you can). **Release as the release user:** a separate, non-administrator OS user that never runs Claude Code, signed in to a session of its own (not `runas`), with its own clones of the framework and the project and the stg key in its own terminal; your everyday user is a standard user — `pls` refuses stg writes inside Claude Code, for a user that runs Claude Code, or with the project or framework outside that user's home ([setup.md, The release user](docs/setup.md)).
+Only the owner (or a G4 delegate with an end date) has a stg key with `allow_write`. **Keep that key out of every Claude Code session:** an `env:` key in `.pls/connections.json`, with the variable set only in a separate terminal where you run `pls apply` yourself — never in a file and never in the environment Claude Code starts from (an agent runs as your OS user and can read any file you can). **Release as the release user:** a separate, non-administrator OS user that never runs Claude Code, signed in to a session of its own (not `runas`), with its own clones of the framework and the project and the stg key in its own terminal; your everyday user is a standard user — `pls` refuses stg writes when it detects Claude Code (its environment variable), a user that runs Claude Code, or the project or framework outside that user's home. Those checks read the environment a program can change, so they are a safety net, not a boundary: the separation is the separate sign-in session and where the key lives ([setup.md, The release user](docs/setup.md)).
 
 ```mermaid
 flowchart LR
@@ -411,7 +411,7 @@ pull request, and the five CI jobs must pass.
 |---|---|
 | Architecture v0.3 (P1–P6, G1–G4, invariants I1–I9), ADRs 0001–0031 | ✅ |
 | `pls` toolchain, HTTP transport, write guards, gate records, phase checks, drift job | ✅ |
-| Skills (11) — P1 0.9, P2 0.14, P3 config 0.12, P3 script 0.8, P4 0.10, P5 0.13, P6 0.4, lifecycle 0.33, onboarding 0.9, spec recovery 0.5, KB 0.36 | ✅ evaluated (see `evals/results/`) |
+| Skills (11) — P1 0.9, P2 0.14, P3 config 0.13, P3 script 0.8, P4 0.10, P5 0.14, P6 0.4, lifecycle 0.34, onboarding 0.10, spec recovery 0.6, KB 0.36 | ✅ evaluated (see `evals/results/`; P6 0.4 not on its current version) |
 | Team use: gates for a team, sandboxes, version pinning, one model per project, CI, `pls status`, golden path, drift job | ✅ |
 | Trial with two accounts, then one developer on a real change | ⏳ next |
 | Customer stg / prod deployment | ⏸ later, on request |
