@@ -102,6 +102,38 @@ class StatusTest(unittest.TestCase):
         (self.r / "design/decisions/DES-001-escalate.md").write_text(DES + "\nedited\n", encoding="utf-8")
         self.assertIn("ask G2 again", self.next_line(self.status()))
 
+    def test_a_g3_the_build_has_moved_past_is_named(self):
+        (self.r / "requirements/REQ-001-escalate.md").write_text(REQ, encoding="utf-8")
+        (self.r / "design/decisions/DES-001-escalate.md").write_text(DES, encoding="utf-8")
+        self.gate("G1", ["REQ-001"])
+        self.gate("G2", ["DES-001"])
+        (self.r / "config/inquiries").mkdir(parents=True, exist_ok=True)
+        (self.r / "config/inquiries/site.json").write_text('{"Title": "built"}', encoding="utf-8")
+        self.gate("G3", ["DES-001"], ["R-20261118-01-stg"])
+        self.assertIn("pls release-plan --env stg --release R-20261118-01-stg", self.next_line(self.status()))
+        (self.r / "config/inquiries/site.json").write_text('{"Title": "changed after G3"}', encoding="utf-8")
+        text = self.status()
+        self.assertIn("config/ changed after its G3", text)
+        self.assertIn("ask G3 again", self.next_line(text))
+
+    def test_a_config_change_after_the_plan_does_not_reopen_the_release(self):
+        (self.r / "requirements/REQ-001-escalate.md").write_text(REQ, encoding="utf-8")
+        (self.r / "design/decisions/DES-001-escalate.md").write_text(DES, encoding="utf-8")
+        self.gate("G1", ["REQ-001"])
+        self.gate("G2", ["DES-001"])
+        (self.r / "config/inquiries").mkdir(parents=True, exist_ok=True)
+        (self.r / "config/inquiries/site.json").write_text('{"Title": "built"}', encoding="utf-8")
+        self.gate("G3", ["DES-001"], ["R-20261118-01-stg"])
+        self.release("R-20261118-01-stg", "stg", "stg", "planned")         # planned: G4 binds the plan from here
+        (self.r / "config/inquiries/site.json").write_text('{"Title": "next change"}', encoding="utf-8")
+        text = self.status()
+        self.assertNotIn("config/ changed after its G3", text)
+        self.assertIn("pls gate G4 --approver <name> --release R-20261118-01-stg", self.next_line(text))
+        self.gate("G4", releases=["R-20261118-01-stg"])
+        self.release("R-20261118-01-stg", "stg", "stg", "applied", "2999-01-02T00:00:00+00:00")
+        (self.r / "config/inquiries/site.json").write_text('{"Title": "after the release"}', encoding="utf-8")
+        self.assertIn("Nothing open", self.status())
+
     def test_the_recovery_states_are_the_ones_pls_writes(self):
         self.assertEqual(set(ST.RECOVERY), set(pls.OPEN_STATES))
 

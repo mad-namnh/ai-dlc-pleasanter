@@ -139,6 +139,7 @@ class PlanningRefusalsWriteNoRelease(unittest.TestCase):
         jobs.mkdir(parents=True)
         (jobs / "nightly.js").write_text("const id = ${site:b};", encoding="utf-8")
         (jobs / SE.JOBS_INDEX).write_text(json.dumps([{"name": "nightly", "schedule": "毎日", "enabled": True}]), encoding="utf-8")
+        TP.approve_g3()                                               # G3 approves the build with the job
         self.assertEqual(self.release_plan(sa, sb)[0], 0)
         plan_file = self.r / "releases/R1/plan.json"
         plan = read(plan_file)

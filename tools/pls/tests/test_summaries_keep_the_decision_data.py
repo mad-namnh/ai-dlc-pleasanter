@@ -51,6 +51,7 @@ class ReleasePlanSummaryTest(TP.PlsTest):
         site = json.loads(git_b.read_text(encoding="utf-8"))
         site.update(unverified)
         git_b.write_text(json.dumps(site), encoding="utf-8")
+        TP.approve_g3()                                   # G3 approves this build: the scope refusal is the only one
         return captured(["release-plan", "--env", "stg", "--release", "R1", "--export", f"a={sa}", "--export", f"b={sb}", *extra])
 
     def test_scope_refusal_is_one_line_per_site_and_still_refuses(self):

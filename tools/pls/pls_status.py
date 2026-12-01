@@ -121,6 +121,7 @@ def collect(root: Path) -> dict:
         return {"items": [_open(0, "records", "gates/", str(ex), "a person repairs or removes the record")], "sandboxes": [],
                 "warnings": warnings(root)}
     profile = PR.effective_profile_text(root)
+    build_now = GT.build_digest(root)               # once per call: compared with each G3's bound build
     origin = GT.origin(root)
     m = _TARGET.search(profile)
     target = m.group(1) if m else "<target>"
@@ -186,7 +187,14 @@ def collect(root: Path) -> dict:
                                    "build (skill pls-p3-config-builder): pls lint; then pls release-plan --env dev "
                                    "--release R-<date>-NN-dev --export <site>=<export> …"))
             continue
+        # the binding matters only until the release is planned (release-plan checks it; G4 then binds the plan),
+        # and it is read as release-plan reads it: a missing key or another digest
+        stale = "bound_build" not in g3 or g3["bound_build"] != build_now
         for rel in g3.get("releases") or []:
+            if stale and releases.get(rel) is None:
+                items.append(_open(5, "P4", f"{did} / {rel}", "config/ changed after its G3 (or G3 predates the binding)",
+                                   f"pls check p3 --env {target} --des {did}; then ask G3 again for the build as it is"))
+                continue
             step = _release_step(root, rel, releases.get(rel), target)
             if step:
                 items.append(_open(4, "P5", f"{did} / {rel}", *step))

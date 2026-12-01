@@ -285,7 +285,8 @@ class DelegateApprovalOutlivesTheDelegationTest(unittest.TestCase):
 
     def write_g3(self, at: datetime) -> None:
         rec = {"gate": "G3", "decision": "approved", "approver": "Ken", "date": at.date().isoformat(),
-               "at": at.isoformat(timespec="microseconds"), "quote": "approved", "items": [], "releases": ["R-1"]}
+               "at": at.isoformat(timespec="microseconds"), "quote": "approved", "items": [], "releases": ["R-1"],
+               "bound_build": GT.build_digest(self.r)}                       # as pls gate writes a G3 approval
         (self.r / "gates" / f"{at.date().isoformat()}-G3-x.json").write_text(json.dumps(rec), encoding="utf-8")
 
     def test_an_approval_made_inside_the_delegation_still_counts(self):

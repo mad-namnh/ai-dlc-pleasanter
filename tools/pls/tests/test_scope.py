@@ -88,6 +88,7 @@ class ReleasePlanTest(TP.PlsTest):
         site = json.loads(git_b.read_text(encoding="utf-8"))
         site["PermissionForUpdating"] = {"Group": 4}
         git_b.write_text(json.dumps(site), encoding="utf-8")
+        TP.approve_g3()                                                              # G3 approves this build
         return pls.main(["release-plan", "--env", "stg", "--release", "R1", "--export", f"a={sa}", "--export", f"b={sb}", *extra])
 
     def test_unverified_component_in_live_settings_refuses_the_plan(self):
@@ -111,7 +112,12 @@ class ReleasePlanTest(TP.PlsTest):
         site = json.loads(git_a.read_text(encoding="utf-8"))
         site["Exports"] = [{"Id": 1}]
         git_a.write_text(json.dumps(site), encoding="utf-8")
-        self.assertEqual(pls.main(["release-plan", "--env", "stg", "--release", "R1", "--export", f"a={sa}", "--export", f"b={sb}"]), 1)
+        TP.approve_g3()                                       # G3 approves the edit: the scope refusal is the only one
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(pls.main(["release-plan", "--env", "stg", "--release", "R1", "--export", f"a={sa}", "--export", f"b={sb}"]), 1)
+        self.assertIn("SCOPE a:", out.getvalue())
+        self.assertNotIn("G3 approval", out.getvalue())
         self.assertFalse((self.r / "releases/R1").exists())                               # refused: nothing written
 
     def test_scope_command_lists_from_git_what_release_plan_would_refuse(self):
