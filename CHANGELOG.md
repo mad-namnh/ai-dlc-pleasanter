@@ -12,6 +12,19 @@ Each entry: what changes for a project, and what a project must do after `pls sk
   (false alarm on the tenant scripts of a taken-over app, 2026-12-08). A literal with a digit or another character, or
   one that does not hold `api key` / `token` / `secret` / `password`, is still flagged. After upgrading: nothing to do;
   a finding that was only such a map disappears from `pls lint`.
+- **Writing the status line after G2 no longer counts as an edit of the design:** the digest a G2 approval binds
+  (`bound_des`) leaves out the DES status lines (front matter `status:`, body `- **Status:**`), which the lifecycle
+  rewrites after each decision. Before, the documented step "G2 approved (<name>, <date>)" made `pls status` say
+  "edited after its G2" and `pls check p3` / G3 refuse until G2 was recorded again (2026-12-08). A G2 record written
+  before this change holds the whole-file digest and still matches while the file is unchanged byte for byte.
+- **`pls check p3` / G3 compare an adoption baseline only on what it holds:** an adoption record (`pls adopt`) stores
+  Title, Body, ReferenceType and SiteSettings, so `meta.SiteName`, `meta.SiteGroupName` and `permissions` in git were
+  read as a change on every adopted site ("changed since A-… on dev, but no element of DES-… is on this site"; 23
+  false findings on a taken-over app, 2026-12-08). Meta keys a payload never carries are left out for every baseline;
+  permissions only against an adoption record (`release-plan` compares git with the fresh export).
+- **`pls status` takes the earliest G2 approval of a design**, as `pls check p3` does: a design approved again no
+  longer hides the dev release P3 made after its first approval ("nothing applied on dev since").
+  After upgrading: nothing to do.
 
 ## v0.3.2 — 2026-12-08
 

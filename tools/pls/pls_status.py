@@ -168,12 +168,16 @@ def collect(root: Path) -> dict:
                 state, nxt = f"{len(findings[did])} finding(s) of pls check p2", f"fix them: pls check p2 ({findings[did][0]})"
             items.append(_open(6, "P2", did, state, nxt))
             continue
-        if (g2.get("bound_des") or {}).get(did) not in (None, GT.des_digest(root, did)):
+        bound = (g2.get("bound_des") or {}).get(did)
+        if bound is not None and not GT.des_matches(root, did, bound):
             items.append(_open(6, "P2", did, "edited after its G2", "ask G2 again for the edited design"))
             continue
         ok3, g3 = _approved(root, "G3", item=did)
         if not ok3:
-            since = g2["_t"]
+            # the earliest G2 approval, as `pls check p3` takes it (pls_des_agreement.designs): a design approved again
+            # does not undo the dev releases P3 made after the first approval
+            since = min(x["_t"] for x in GT.load(root) if x["gate"] == "G2" and x["decision"] == "approved"
+                        and did in x.get("items", []))
             built = any(p.get("env_role") == "dev" and p.get("status") in ("applied", "applied-differs")
                         and (_when(p.get("applied_at")) or since) > since for p in releases.values())
             if g3:

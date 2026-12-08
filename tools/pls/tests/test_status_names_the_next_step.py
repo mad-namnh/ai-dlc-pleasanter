@@ -90,6 +90,18 @@ class StatusTest(unittest.TestCase):
         self.release("R-20261118-01-stg", "stg", "stg", "applied", "2999-01-02T00:00:00+00:00")
         self.assertIn("Nothing open", self.status())
 
+    def test_a_design_approved_again_keeps_the_dev_release_made_after_its_first_g2(self):
+        (self.r / "requirements/REQ-001-escalate.md").write_text(REQ, encoding="utf-8")
+        self.gate("G1", ["REQ-001"])
+        (self.r / "design/decisions/DES-001-escalate.md").write_text(DES, encoding="utf-8")
+        self.gate("G2", ["DES-001"])
+        for p in (self.r / "gates").glob("*G2*.json"):                  # the first approval, long ago
+            rec = json.loads(p.read_text(encoding="utf-8"))
+            p.write_text(json.dumps(dict(rec, at="2000-01-01T00:00:00+00:00")), encoding="utf-8")
+        self.release("R-20000102-01-dev", "dev", "dev", "applied", "2000-01-02T00:00:00+00:00")
+        self.gate("G2", ["DES-001"])                                     # the same design approved again today
+        self.assertIn("built on dev after G2", self.status())
+
     def test_a_design_edited_after_g2_and_a_rejection_are_named(self):
         (self.r / "requirements/REQ-001-escalate.md").write_text(REQ, encoding="utf-8")
         self.gate("G1", ["REQ-001"], decision="changes-requested")

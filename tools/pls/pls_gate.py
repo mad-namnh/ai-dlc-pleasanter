@@ -46,13 +46,32 @@ class GateError(Exception):
     pass
 
 
+# The status lines of a DES (front matter `status:`, body `- **Status:**`, des-template.md). The lifecycle rewrites them
+# after each gate decision, so they are not part of the design the approver saw.
+_STATUS_LINE = re.compile(rb"^(?:status:|- \*\*Status:\*\*)[^\n]*\n?", re.M)
+
+
 def des_digest(root: Path, did: str) -> str | None:
-    """sha256 of design/decisions/<did>-*.md (or <did>.md), line ends as LF (a checkout with CRLF is the same design);
+    """sha256 of design/decisions/<did>-*.md (or <did>.md), line ends as LF (a checkout with CRLF is the same design)
+    and without its status lines (writing "G2 approved" after the decision does not change the design);
     None when there is not exactly one such file."""
     d = root / "design" / "decisions"
     hits = [p for p in (d.iterdir() if d.is_dir() else []) if p.is_file()
             and re.fullmatch(rf"{re.escape(did)}(?:-.*)?\.md", p.name)]
-    return hashlib.sha256(hits[0].read_bytes().replace(b"\r\n", b"\n")).hexdigest() if len(hits) == 1 else None
+    if len(hits) != 1:
+        return None
+    return hashlib.sha256(_STATUS_LINE.sub(b"", hits[0].read_bytes().replace(b"\r\n", b"\n"))).hexdigest()
+
+
+def des_matches(root: Path, did: str, bound: str) -> bool:
+    """True when `bound` (a G2 record's digest) is the DES as it stands. A record written before status lines were
+    left out holds the digest of the whole file: it still matches while the file is byte for byte that file."""
+    if bound == des_digest(root, did):
+        return True
+    d = root / "design" / "decisions"
+    hits = [p for p in (d.iterdir() if d.is_dir() else []) if p.is_file()
+            and re.fullmatch(rf"{re.escape(did)}(?:-.*)?\.md", p.name)]
+    return len(hits) == 1 and bound == hashlib.sha256(hits[0].read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def build_digest(root: Path) -> str | None:

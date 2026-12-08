@@ -1331,6 +1331,17 @@ def release_source(rel_dir: Path, rel_plan: dict, site: str) -> Path:
     return live_f if rel_plan.get("status") == "applied-differs" and live_f.exists() else src
 
 
+def carried_by(git: dict, base: dict, plan: dict) -> dict:
+    """The build restricted to what the baseline record can hold, so a part it never stores is not read as a change.
+    Meta keys a payload does not carry (SiteName, SiteGroupName: a release writes only ReferenceType / Body) are left
+    out. An adoption record (`pls adopt`) stores Title, Body, ReferenceType and SiteSettings only, never permissions:
+    against it git's permissions are left out (`release-plan` compares git with the fresh export of the site)."""
+    out = dict(git, meta={k: v for k, v in (git.get("meta") or {}).items() if k in (base.get("meta") or {})})
+    if plan.get("kind") == "adopt" and base.get("permissions") is None:
+        out.pop("permissions", None)
+    return out
+
+
 def des_agreement(r: Path, env: str, des_ids: list[str], releases: list[str]) -> list[dict]:
     """Findings of the built change against the named DES (ADR-0029 B, TD-67): per site of config/, the change from the
     last release applied on `env` before the earliest G2 approval of these DES (never one of `releases`, the releases a
@@ -1348,7 +1359,9 @@ def des_agreement(r: Path, env: str, des_ids: list[str], releases: list[str]) ->
         if before:
             src = release_source(*before[-1], d.name)
             label = f"{before[-1][1].get('release')} on {env}"
-            diffs = flat_diff(same_meta(payload_model(rj(src), e, d.name), git), git)
+            base = payload_model(rj(src), e, d.name)
+            built = carried_by(git, base, before[-1][1])
+            diffs = flat_diff(same_meta(base, built), built)
             change = classify(diffs) if diffs else None
         out += DA.compare(r, d.name, change, label, SC.unverified(git["settings"] | git["scripts"]), des)
     return out
