@@ -32,7 +32,7 @@ flowchart LR
 Every phase ends with a deterministic check (`pls check`, `lint`, `coverage`, `release-plan`); every gate is a record
 made only from a person's own words (`pls gate … --quote`), which that person types into `pls` at their own terminal.
 
-**Current release: [`v0.3.1`](CHANGELOG.md)** — use tags only, never a branch, in a project.
+**Current release: [`v0.3.2`](CHANGELOG.md)** — use tags only, never a branch, in a project.
 
 ---
 
@@ -99,7 +99,7 @@ API settings), and a **folder of your own** in Pleasanter for your sandbox (its 
 ```bash
 # 1. clone the framework next to where your projects will live, on the release tag
 git clone https://github.com/mad-namnh/ai-dlc-pleasanter.git
-git -C ai-dlc-pleasanter checkout v0.3.1
+git -C ai-dlc-pleasanter checkout v0.3.2
 
 # 2. save a machine profile (URL, folder, your key outside every repository)
 python ai-dlc-pleasanter/tools/pls/pls.py setup
@@ -323,11 +323,11 @@ from the pin.
 
 ```bash
 git -C ai-dlc-pleasanter fetch --tags
-git -C ai-dlc-pleasanter checkout v0.3.1          # the new tag; read its CHANGELOG.md entry first
+git -C ai-dlc-pleasanter checkout v0.3.2          # the new tag; read its CHANGELOG.md entry first
 cd my-app
 python pls.py skills sync                         # skills, launcher, lock, hooks and the project model
 python pls.py hook check                          # the hooks really run on this machine
-git add .claude pls.py && git commit -m "chore: framework v0.3.1"
+git add .claude pls.py && git commit -m "chore: framework v0.3.2"
 ```
 
 Do what the [`CHANGELOG.md`](CHANGELOG.md) entry says (e.g. install the drift job). Template files the project owns
@@ -401,7 +401,7 @@ More: [`docs/setup.md` → Troubleshooting](docs/setup.md#troubleshooting).
 
 ## 15. Status
 
-Release **v0.3.1** (2026-11-20). Feature freeze; team rollout plan:
+Release **v0.3.2** (2026-12-08). Feature freeze; team rollout plan:
 [`plans/2026-11-18-team-rollout-after-freeze/plan.md`](plans/2026-11-18-team-rollout-after-freeze/plan.md).
 `main` holds the last release; work happens on `brownfield-adr`; CI runs both suites on every push
 ([`.github/workflows/framework-ci.yml`](.github/workflows/framework-ci.yml)). `main` is protected: changes arrive by

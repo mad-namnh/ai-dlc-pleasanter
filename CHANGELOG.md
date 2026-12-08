@@ -7,6 +7,15 @@ Each entry: what changes for a project, and what a project must do after `pls sk
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.3.2 — 2026-12-08
+
+Readiness fixes before the trial (`plans/2026-11-21-readiness-to-trial/`). Skills: lifecycle 0.34, onboarding 0.10,
+spec-recovery 0.6 (evals 2026-12-01). Re-score 2026-12-02: not ready for stg releases; the trial releases to dev only
+until the owner steps of the release user and the protected remote are done (`HANDOFF.md`). After upgrading:
+`pls skills sync`, `pls hook check`, commit `.claude/settings.json`.
+
 - **G3 binds the build it approved (TD-71):** a G3 approval stores the digest of `config/`; `release-plan` outside dev (stg, prod) refuses when `config/` changed after G3, and a G3 recorded by an earlier `pls` (no binding) is asked again. After upgrading: for a release planned for stg after this version, run `pls check p3 --env stg --des DES-…` and let the approver record G3 again (`pls gate G3 … --env stg`) once the build is final.
 - **Decisions are typed by the person (breaking for the agent's workflow):** `pls gate`, `profile set`, `review`,
   `jobs-verified` and `refs --keep/--ref` record only when the person named in the command types their name at an
