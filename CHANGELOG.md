@@ -7,7 +7,11 @@ Each entry: what changes for a project, and what a project must do after `pls sk
 
 ## Unreleased
 
-Nothing yet.
+- **L-SEC-01 no longer flags key-name maps:** a quoted literal made of letters and `_` only that itself names a
+  credential (`PLEASANTER_API_KEY: 'pleasanterApiKey'`) is a key name, not a key, and is no longer reported or refused
+  (false alarm on the tenant scripts of a taken-over app, 2026-12-08). A literal with a digit or another character, or
+  one that does not hold `api key` / `token` / `secret` / `password`, is still flagged. After upgrading: nothing to do;
+  a finding that was only such a map disappears from `pls lint`.
 
 ## v0.3.2 — 2026-12-08
 

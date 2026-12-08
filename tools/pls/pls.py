@@ -123,8 +123,13 @@ SECRET_RES = {
     "bearer-token": re.compile(r"(?i)bearer\s+[A-Za-z0-9\-\._~\+/]{20,}"),
     # one quoted literal right after the name (the blob is JSON-escaped: quotes may be \"): the value has no blank
     # and no escape such as \n, and closes with the same quote — so `'…access_token=' + encode(accessToken)` spanning
-    # lines is not a secret (false alarm on a brownfield trial app, 2026-11-08)
-    "assigned-secret": re.compile(r"""(?i)(api[_-]?key|secret|password|token)\\?["']?\s*[:=]\s*\\?(["'])[^"'\s\\]{12,}\\?\2"""),
+    # lines is not a secret (false alarm on a brownfield trial app, 2026-11-08). A value made of letters and `_` only that
+    # itself names a credential (`PLEASANTER_API_KEY: 'pleasanterApiKey'`, a map from config keys to property names) is a
+    # key name, not a key: skipped (false alarm on the tenant scripts of a taken-over app, 2026-12-08). A value with a
+    # digit, or one that does not hold the word, is still flagged.
+    "assigned-secret": re.compile(
+        r"""(?i)(api[_-]?key|secret|password|token)\\?["']?\s*[:=]\s*\\?(["'])"""
+        r"""(?![A-Za-z_]*(?:api[_-]?key|secret|password|token)[A-Za-z_]*\\?\2)[^"'\s\\]{12,}\\?\2"""),
 }
 
 
