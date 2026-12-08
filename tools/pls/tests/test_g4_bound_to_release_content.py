@@ -3,15 +3,20 @@ stg refuse when the plan, a payload, a rollback file or the target changed since
 apply writes must match the per-site entries the environment check reads. Fake Pleasanter on 127.0.0.1 only."""
 import json
 import unittest
+from unittest import mock
 
 import pls
 import pls_gate as GT
+from person_at_terminal import types_the_confirmation  # noqa: E402
 import test_gate as TG
 import test_http as TH
 
 R = "R-20261108-01"
 
 
+# these tests check the G4 record; that records are committed and pushed is checked by
+# test_stg_writes_need_gate_records_on_the_shared_remote.py against a real repository and remote
+@mock.patch("pls_records_shared.problem", new=lambda root: None)
 class G4BindingTest(unittest.TestCase):
     setUp = TH.HttpTest.setUp
     tearDown = TH.HttpTest.tearDown
@@ -35,16 +40,17 @@ class G4BindingTest(unittest.TestCase):
         self.assertEqual(b["env"], "stg")
         self.assertEqual(len(b["sha256"]), 64)
 
+    @types_the_confirmation          # stg: the person types the id; --yes is for dev only
     def test_a_payload_changed_after_g4_is_never_written(self):
         self.stg()
         self.g4()
         f = self.rel() / "payload-loans.json"
         f.write_text(f.read_text(encoding="utf-8").replace("new loans", "new loanz"), encoding="utf-8")
         n = len(self.fake.calls)
-        self.assertEqual(pls.main(["apply", R, "--yes"]), 2)
+        self.assertEqual(pls.main(["apply", R]), 2)
         self.assertEqual(self.writes(n), [])
         self.g4("G4 approved again after seeing the new payload")                   # the person approves the new content
-        pls.main(["apply", R, "--yes"])
+        pls.main(["apply", R])
         self.assertTrue(self.writes(n))
         self.assertIn(json.loads((self.rel() / "plan.json").read_text(encoding="utf-8"))["status"], pls.APPLIED)
 

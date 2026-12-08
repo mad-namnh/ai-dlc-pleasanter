@@ -30,9 +30,9 @@ flowchart LR
 ```
 
 Every phase ends with a deterministic check (`pls check`, `lint`, `coverage`, `release-plan`); every gate is a record
-made only from a person's own words (`pls gate … --quote`).
+made only from a person's own words (`pls gate … --quote`), which that person types into `pls` at their own terminal.
 
-**Current release: [`v0.3.1`](CHANGELOG.md)** — use tags only, never a branch, in a project.
+**Current release: [`v0.3.3`](CHANGELOG.md)** — use tags only, never a branch, in a project.
 
 ---
 
@@ -99,7 +99,7 @@ API settings), and a **folder of your own** in Pleasanter for your sandbox (its 
 ```bash
 # 1. clone the framework next to where your projects will live, on the release tag
 git clone https://github.com/mad-namnh/ai-dlc-pleasanter.git
-git -C ai-dlc-pleasanter checkout v0.3.1
+git -C ai-dlc-pleasanter checkout v0.3.3
 
 # 2. save a machine profile (URL, folder, your key outside every repository)
 python ai-dlc-pleasanter/tools/pls/pls.py setup
@@ -127,6 +127,12 @@ python pls.py http-check --env dev        # must show HTTP 200 and "writes: allo
 `init` writes the project profile (`CLAUDE.md`), the folders, the launcher `pls.py`, the skills (pinned in
 `.claude/framework.lock`), the hooks, `environments.json`, `.pls/connections.json` and the first commit.
 Inside a project, `pls` always means `python pls.py` from the project root.
+
+Put the project on a **shared remote** (GitHub) before any stg release: `git push -u origin main`, replace `OWNER` and
+`SECOND` in `.github/CODEOWNERS` with the G4 owner and a second approver, and protect `main` (pull request + review
+from Code Owners). Writes to stg refuse while the gate records differ from the branch's upstream (not committed, not
+pushed, or not pulled); the records are reviewed afterwards, in the pull request to `main`
+([`docs/setup.md`](docs/setup.md#a-team-on-one-project-approvers-delegation-the-stg-key)).
 
 The owner then records who approves what, once:
 
@@ -203,14 +209,17 @@ flowchart TD
 | **G3** | approve the verification | your words | `pls gate G3 --approver <you> --env stg --release R-… --item DES-… --quote …` |
 | **P5 (stg)** | the owner releases — [§8](#8-release-to-stg-owner) | — | — |
 
-**How approvals work.** A gate is recorded only from a person's own words (`--quote`). The agent never approves and
+**How approvals work.** A gate is recorded only from a person's own words (`--quote`), and only when that person runs
+the command at their own terminal and types their name when `pls` asks. The agent fills in the command (your name,
+your words) and hands it to you; from the agent's shell `pls` refuses it ("no terminal to type the confirmation").
+The same holds for `profile set`, `review`, `jobs-verified` and `refs --keep / --ref`. The agent never approves and
 never writes a gate record by hand. `pls gate G1` / `G2` / `G3` refuse while `pls check` reports a finding for that item,
 unless the approver accepts the findings in their own words (`--accept-findings "<reason>"`).
 
-**Writes need you.** `bootstrap`, `apply` and `migrate` ask you to type the release id. Alternatives: run the command
-yourself; tell the agent "you may use `--yes` for dev-`<you>` in this session"; or, for dev or your sandbox only, record
-a standing permission once: `pls profile set dev-writes on --env dev-<you> --approver <you> --quote "<your words>"`.
-stg always asks.
+**Writes need you.** `bootstrap`, `apply` and `migrate` ask you to type the release id. Alternatives, for dev and your
+sandbox only: tell the agent "you may use `--yes` for dev-`<you>` in this session"; or record a standing permission
+once: `pls profile set dev-writes on --env dev-<you> --approver <you> --quote "<your words>"`. stg always asks: `pls`
+refuses `--yes` outside dev, so the person types the release id there.
 
 ## 7. Working with Claude Code
 
@@ -220,16 +229,28 @@ stg always asks.
   lifecycle skill picks the phase and the skill.
 - **The model is fixed per project** (`.claude/settings.json`, `opus`); switching with `/model` is denied on purpose:
   the skills were evaluated on that model.
-- **Hooks you will see:** an edit under `releases/`, `gates/`, `ops/log/` or `.pls/` is denied; a command with `--yes`
-  asks you first; after a config edit, lint findings appear; at the end of a turn, `pls check` findings appear; at
-  session start, a note if the framework is not the pinned version or the drift job found something.
+- **Hooks you will see:** an edit under `releases/`, `gates/`, `ops/log/` or `.pls/` is denied; in the shell, a
+  command that names them runs only when it is read-only (`cat`, `ls`, `grep`, `jq`, `git add / commit / log` …),
+  `git reset --hard` and `git clean -f` are denied, and a command that names keys in `.pls/` is denied (site exports
+  in `.pls/exports/` may be read); Grep, Glob and PowerShell follow the same rules, and the key folders outside the
+  project (`~/.pls`) are denied to every file tool. This stops mistakes; it is not a security boundary (that is Claude Code's sandbox in
+  WSL2, planned before real customer projects, TD-76); the agent may write `releases/<R>/diff-report.md`, `approvals.md` and
+  `g3-verification.md`; a command with
+  `--yes`, a command that records your decision (`gate`, `profile set`, `review`, `jobs-verified`,
+  `refs --keep/--ref`, any `--quote`) and a program that runs another in a pseudo-terminal (`script`, `winpty`,
+  `expect`, console key-sending) ask you first. `pls` itself also refuses decision records and stg writes unless you
+  type at your terminal. Neither is a security boundary: an agent that writes its own program can get round both
+  (the agent runs as your OS user). What holds against that is outside your machine — no stg account for developers,
+  the stg key kept out of the agent's reach, and gate records reviewed on the protected `main` (§8); after a
+  config edit, lint findings appear; at the end of a turn, `pls check` findings appear; at session start, a note if
+  the framework is not the pinned version or the drift job found something.
 - **When the agent asks a question**, answer it. Questions for the customer are written in Japanese in
   `requirements/index.md`, each with the default the agent assumes until the customer answers.
 - **When `pls` refuses**, read the message: it says what to do. Never ask the agent to work around it.
 
 ## 8. Release to stg (owner)
 
-Only the owner (or a G4 delegate with an end date) has a stg key with `allow_write`.
+Only the owner (or a G4 delegate with an end date) has a stg key with `allow_write`. **Keep that key out of every Claude Code session:** an `env:` key in `.pls/connections.json`, with the variable set only in a separate terminal where you run `pls apply` yourself — never in a file and never in the environment Claude Code starts from (an agent runs as your OS user and can read any file you can). **Release as the release user:** a separate, non-administrator OS user that never runs Claude Code, signed in to a session of its own (not `runas`), with its own clones of the framework and the project and the stg key in its own terminal; your everyday user is a standard user — `pls` refuses stg writes when it detects Claude Code (its environment variable), a user that runs Claude Code, or the project or framework outside that user's home. Those checks read the environment a program can change, so they are a safety net, not a boundary: the separation is the separate sign-in session and where the key lives ([setup.md, The release user](docs/setup.md)).
 
 ```mermaid
 flowchart LR
@@ -253,6 +274,7 @@ flowchart LR
 | Plan on stg (after G3) | `pls export --env stg --site <s>` per site, then `pls release-plan --env stg --release R-… --export <s>=<file> …` |
 | Report for G4 | the agent writes `releases/R-…/diff-report.md` (Japanese, business words) and `approvals.md` |
 | G4 | `pls gate G4 --approver Nam --release R-… --quote "<words>"` — binds this plan and its files; any later change needs a new G4 |
+| Share and review the records | commit `gates/` (G3 and G4) on the release branch, push it, open a pull request into `main` and have the second code owner approve and merge it; then `git pull`. `apply`, `bootstrap`, `migrate` and `test --release` on stg refuse while `gates/` differs from `main` as the remote has it (read with `git ls-remote`, not the local `origin/main`), and name the remote and commit they checked |
 | Apply | `python pls.py apply R-…` (type the id); ends with a read-back that must show 0 differences |
 | Scheduled scripts, if any | copy `releases/R-…/scheduled-scripts/` into tenant management, compare, then `pls jobs-verified R-… --by <name> --quote "…"` |
 | Smoke tests | `pls test … --env stg --release R-…` |
@@ -301,11 +323,11 @@ from the pin.
 
 ```bash
 git -C ai-dlc-pleasanter fetch --tags
-git -C ai-dlc-pleasanter checkout v0.3.1          # the new tag; read its CHANGELOG.md entry first
+git -C ai-dlc-pleasanter checkout v0.3.3          # the new tag; read its CHANGELOG.md entry first
 cd my-app
-python pls.py skills sync                         # skills, launcher, lock
-python pls.py hook install                        # hooks and the project model
-git add .claude pls.py && git commit -m "chore: framework v0.3.1"
+python pls.py skills sync                         # skills, launcher, lock, hooks and the project model
+python pls.py hook check                          # the hooks really run on this machine
+git add .claude pls.py && git commit -m "chore: framework v0.3.3"
 ```
 
 Do what the [`CHANGELOG.md`](CHANGELOG.md) entry says (e.g. install the drift job). Template files the project owns
@@ -331,7 +353,7 @@ Run in the project folder as `python pls.py <command>`. Read-only commands are s
 | Create sites for a new app / sandbox | `bootstrap B-…` | **yes** (asks) |
 | Your sandbox | `sandbox create` · `sandbox sync --name <you>` · `sandbox drop` | sync: **yes** |
 | UI edits back to git | `harvest --env <e> --site <s>` | no |
-| Tests | `test <spec> --env <e> [--release R-…]` | records only as the spec says |
+| Tests | `test <spec> --env <e> --site <s> [--release R-…]` | records only as the spec says |
 | Coverage REQ → DES → config → tests | `coverage [--env <e>]` | no |
 | Record a gate | `gate G1|G2|G3|G4 --approver <name> --quote "<words>" …` | no |
 | Project profile | `profile set <field> … --approver … --quote …` | no |
@@ -339,6 +361,7 @@ Run in the project folder as `python pls.py <command>`. Read-only commands are s
 | Scripts ↔ columns index | `xref --site <s>` | no |
 | Drift job | `drift-watch run|show|install|remove` | no |
 | Skills and pin | `skills check` · `skills sync` | no |
+| Hooks work on this machine | `hook check` (`hook install` adds or updates them) | no |
 | Groups / test users (owner) | `principals --env dev --create` · `test-users --env dev` | **yes** (asks) |
 
 Full list: `python pls.py -h` and `python pls.py <command> -h`; reference in
@@ -349,6 +372,7 @@ Full list: `python pls.py -h` and `python pls.py <command> -h`; reference in
 | You see | Do |
 |---|---|
 | `writes: refused` in `http-check` | `"allow_write": true` for dev in your own `.pls/connections.json` (never for stg on a dev machine) |
+| `WARNING: .claude/settings.json: …` in `status` / `skills check`, or `hook check` fails | the guardrails are off without a sign: `pls hook install`, commit, then `pls hook check`; if it still fails, `python` on the PATH of Git Bash must be Python 3.10+ (not the Microsoft Store alias) |
 | `REFUSED: the framework … pinned` | `git -C ai-dlc-pleasanter checkout <tag in .claude/framework.lock>`, or upgrade the project ([§11](#11-upgrading-the-framework)) |
 | `pls not found at …` | the framework is not next to the project: fix `path` in `.claude/framework.lock` or set `PLS_HOME` |
 | a release plan refused as **drift** | `git pull` (a teammate released), or harvest your UI edits, then plan again |
@@ -377,7 +401,7 @@ More: [`docs/setup.md` → Troubleshooting](docs/setup.md#troubleshooting).
 
 ## 15. Status
 
-Release **v0.3.1** (2026-11-20). Feature freeze; team rollout plan:
+Release **v0.3.3** (2026-12-08). Feature freeze; team rollout plan:
 [`plans/2026-11-18-team-rollout-after-freeze/plan.md`](plans/2026-11-18-team-rollout-after-freeze/plan.md).
 `main` holds the last release; work happens on `brownfield-adr`; CI runs both suites on every push
 ([`.github/workflows/framework-ci.yml`](.github/workflows/framework-ci.yml)). `main` is protected: changes arrive by
@@ -387,7 +411,7 @@ pull request, and the five CI jobs must pass.
 |---|---|
 | Architecture v0.3 (P1–P6, G1–G4, invariants I1–I9), ADRs 0001–0031 | ✅ |
 | `pls` toolchain, HTTP transport, write guards, gate records, phase checks, drift job | ✅ |
-| Skills (11) — P1 0.9, P2 0.14, P3 config 0.12, P3 script 0.8, P4 0.10, P5 0.13, P6 0.4, lifecycle 0.33, onboarding 0.9, spec recovery 0.5, KB 0.36 | ✅ evaluated (see `evals/results/`) |
+| Skills (11) — P1 0.9, P2 0.14, P3 config 0.13, P3 script 0.8, P4 0.10, P5 0.14, P6 0.4, lifecycle 0.34, onboarding 0.10, spec recovery 0.6, KB 0.36 | ✅ evaluated (see `evals/results/`; P6 0.4 not on its current version) |
 | Team use: gates for a team, sandboxes, version pinning, one model per project, CI, `pls status`, golden path, drift job | ✅ |
 | Trial with two accounts, then one developer on a real change | ⏳ next |
 | Customer stg / prod deployment | ⏸ later, on request |

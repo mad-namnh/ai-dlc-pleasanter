@@ -9,6 +9,7 @@ import subprocess
 import unittest
 
 import pls
+from person_at_terminal import setUpModule, tearDownModule  # noqa: E402,F401 — the person confirms each decision
 import pls_secret_fields as SF
 import test_http as TH
 import test_pls as TP
@@ -43,9 +44,15 @@ class UnpackAndReleasePlanTest(unittest.TestCase):
         sa.write_text(json.dumps(live), encoding="utf-8")
         f = next((self.r / "config/a").rglob("*.js"))                                     # a hand edit of config/
         f.write_text(f.read_text(encoding="utf-8") + f"\nvar k = '{KEY}';\n", encoding="utf-8")
-        self.assertEqual(pls.main(rp), 1)
+        TP.approve_g3()                                       # G3 approves the edit: the secret check is the only refusal
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(pls.main(rp), 1)
+        self.assertIn("secret-like values", out.getvalue())
+        self.assertNotIn("G3 approval", out.getvalue())
         self.assertEqual(self.written(), [])
         f.write_text(f.read_text(encoding="utf-8").replace(f"\nvar k = '{KEY}';\n", ""), encoding="utf-8")
+        TP.approve_g3()                                       # G3 approves the cleaned build
         self.assertEqual(pls.main(rp), 0)                                                 # control: clean plans
         self.assertTrue((self.r / "releases/R1/plan.json").exists())
 

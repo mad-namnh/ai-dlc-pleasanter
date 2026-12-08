@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pls  # noqa: E402
+from person_at_terminal import setUpModule, tearDownModule  # noqa: E402,F401 — the person confirms each decision
 
 ENVS = {"managed_sites": ["a"], "envs": {
     "dev": {"role": "dev", "sites": {"a": {"id": 101, "title": "dev_A"}, "b": {"id": 102, "title": "dev_B"}},
@@ -30,6 +31,16 @@ def export(site_id, b_id, url, extra_cols=(), scripts=None):
                                                       "Body": "", "UpdatedTime": "t", "SiteSettings": ss}}}
 
 
+def approve_g3(release="R1"):
+    """The approver records G3 of the release for the build as it stands now, in the current project (G3 binds
+    config/, TD-71)."""
+    import contextlib
+    import io
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert pls.main(["gate", "G3", "--approver", "Nam", "--release", release, "--quote", "G3 approved",
+                         "--env", "stg", "--accept-findings", "fixture: no design to compare"]) == 0
+
+
 class PlsTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -38,10 +49,10 @@ class PlsTest(unittest.TestCase):
         self.cwd = os.getcwd()
         os.environ["PLS_PROFILE_DIR"] = str(self.r / "_profiles")     # never the person's real profile
         os.chdir(self.r)
-        # a stg release plan needs a recorded G3 of its release (I4); the fixture release R1 has one
+        # a stg release plan needs a recorded G3 of its release (I4), bound to the build it approved (TD-71): the
+        # fixture release R1 gets one here and again (approve_g3) once a test has built its config/
         (self.r / "CLAUDE.md").write_text("| Approvers | Nam (all gates) |\n", encoding="utf-8")
-        assert pls.main(["gate", "G3", "--approver", "Nam", "--release", "R1", "--quote", "G3 approved", "--env", "stg",
-                     "--accept-findings", "fixture: no design to compare"]) == 0
+        approve_g3()
 
     def tearDown(self):
         os.chdir(self.cwd)
@@ -346,6 +357,7 @@ class PlsTest(unittest.TestCase):
         bs = json.loads(json.dumps(b)); bs["Response"]["Data"].update(SiteId=202, Title="stg_B", UpdatedTime="t-stg-b")
         sb = self.r / "stg-b.json"
         sb.write_text(json.dumps(bs), encoding="utf-8")
+        approve_g3()                                        # G3 of R1 approves this build
         return sa, sb
 
     def test_order_sites_and_cycles(self):
@@ -397,7 +409,7 @@ class PlsTest(unittest.TestCase):
         d.mkdir(parents=True)
         (d / "nightly.js").write_text("const id = ${site:b};", encoding="utf-8")
         (d / SE.JOBS_INDEX).write_text(json.dumps([{"name": "nightly", "schedule": "毎日", "enabled": True}]), encoding="utf-8")
-        for rel in ("R2", "R3", "R4", "R5"):
+        for rel in ("R1", "R2", "R3", "R4", "R5"):                  # G3 of each release approves this build
             self.assertEqual(pls.main(["gate", "G3", "--approver", "Nam", "--release", rel, "--quote", "G3 approved", "--env", "stg",
                      "--accept-findings", "fixture: no design to compare"]), 0)
         plan_of = lambda rel: json.loads((self.r / f"releases/{rel}/plan.json").read_text(encoding="utf-8"))   # noqa: E731
@@ -432,9 +444,11 @@ class PlsTest(unittest.TestCase):
         self.assertEqual(plan_of("R3")["jobs"]["changed"], [])
         self.assertFalse((self.r / "releases/R3/scheduled-scripts").exists())
         (d / "nightly.js").write_text("const id = ${site:b}; // v2", encoding="utf-8")
+        approve_g3("R4")                                                             # G3 approves the changed job
         self.assertEqual(rp("R4"), 0)
         self.assertEqual(plan_of("R4")["jobs"]["changed"], ["nightly changed"])
         (d / SE.JOBS_INDEX).write_text("[{}]", encoding="utf-8")                   # a bad index refuses the plan
+        approve_g3("R5")                                                             # (not for want of a G3)
         self.assertEqual(rp("R5"), 1)
         self.assertFalse((self.r / "releases/R5").exists())
 
@@ -704,18 +718,24 @@ class PlsTest(unittest.TestCase):
         rp = ["release-plan", "--env", "stg", "--release", "R1", "--export", f"a={sa}", "--export", f"b={sb}"]
         site_hand = dict(site, MailToDefault="hand@example.com")   # a hand-typed copy would reach the raw diff
         (self.r / "config/a/site.json").write_text(json.dumps(site_hand), encoding="utf-8")
+        approve_g3()                                   # G3 approves the edit: L-SEC-01 is the only refusal left
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(pls.main(rp), 1)
         self.assertIn("L-SEC-01 config/a/site.json holds MailToDefault", out.getvalue())
+        self.assertNotIn("G3 approval", out.getvalue())
         self.assertNotIn("hand@example.com", out.getvalue())
         self.assertFalse((self.r / "releases/R1").exists())
         rec = self.r / "design/accept.md"
         rec.write_text("accepted", encoding="utf-8")
-        with contextlib.redirect_stdout(io.StringIO()):          # a decision record does not get past it
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):                    # a decision record does not get past it
             self.assertEqual(pls.main(rp + ["--accept-unverified", str(rec)]), 1)
+        self.assertIn("L-SEC-01 config/a/site.json holds MailToDefault", out.getvalue())
+        self.assertNotIn("G3 approval", out.getvalue())
         self.assertFalse((self.r / "releases/R1").exists())
         (self.r / "config/a/site.json").write_text(json.dumps(site), encoding="utf-8")
+        approve_g3()                                                  # G3 approves the build as it is now
         out = io.StringIO()
         with contextlib.redirect_stdout(out):     # round trip proven (KB D47), kept out of git: no decision record needed
             self.assertEqual(pls.main(rp), 0)

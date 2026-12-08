@@ -1,0 +1,37 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/.pls/connections.json)",
+      "Read(/.pls/*.key)",
+      "Read(/.pls/test-users/**)",
+      "Read(~/.pls/**)",
+      "Edit(/.pls/**)",
+      "Edit(/gates/**)",
+      "Edit(/ops/log/**)",
+      "Edit(/design/refs-literal.json)",
+      "Edit(/releases/*/plan.json)",
+      "Edit(/releases/*/bootstrap.json)",
+      "Edit(/releases/*/bootstrap-log.json)",
+      "Edit(/releases/*/apply-log.json)",
+      "Edit(/releases/*/payload*.json)",
+      "Edit(/releases/*/rollback*.json)",
+      "Edit(/releases/*/raw-diff-*.md)",
+      "Edit(/releases/*/diff-report.operator.md)",
+      "Edit(/.claude/settings.json)",
+      "Edit(/.claude/settings.local.json)",
+      "Edit(/pls.py)"
+    ],
+    "ask": [
+      "Bash(python pls.py gate *)",
+      "Bash(python pls.py profile set *)",
+      "Bash(python pls.py review *)",
+      "Bash(python pls.py jobs-verified *)",
+      "Bash(python pls.py refs *)",
+      "Bash(py pls.py gate *)",
+      "Bash(py pls.py profile set *)",
+      "Bash(py pls.py review *)",
+      "Bash(py pls.py jobs-verified *)",
+      "Bash(py pls.py refs *)"
+    ]
+  }
+}

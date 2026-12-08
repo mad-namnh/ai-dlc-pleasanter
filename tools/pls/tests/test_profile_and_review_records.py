@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 import pls
+from person_at_terminal import setUpModule, tearDownModule  # noqa: E402,F401 — the person confirms each decision
 import pls_gate as GT
 import pls_profile_records as PR
 import test_pls as TP

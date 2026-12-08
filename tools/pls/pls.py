@@ -87,6 +87,7 @@ import pls_merge as MG                                      # noqa: E402 — sem
 import pls_kbverify as KV                                   # noqa: E402 — executable KB verification (BR8)
 import pls_kbverify_guarded as KG                           # noqa: E402 — script and test-user probes (ADR-0025)
 import pls_gate as GT                                       # noqa: E402 — gate decisions as records (I4)
+import pls_person as PP                                     # noqa: E402 — the person's typed confirmation (I4)
 import pls_phase_check as PC                                # noqa: E402 — phase outputs complete (ADR-0029 B)
 import pls_des_agreement as DA                              # noqa: E402 — built change vs its DES (ADR-0029 B)
 import pls_hooks as HK                                      # noqa: E402 — Claude Code hooks of a project (ADR-0029 C)
@@ -122,8 +123,13 @@ SECRET_RES = {
     "bearer-token": re.compile(r"(?i)bearer\s+[A-Za-z0-9\-\._~\+/]{20,}"),
     # one quoted literal right after the name (the blob is JSON-escaped: quotes may be \"): the value has no blank
     # and no escape such as \n, and closes with the same quote — so `'…access_token=' + encode(accessToken)` spanning
-    # lines is not a secret (false alarm on a brownfield trial app, 2026-11-08)
-    "assigned-secret": re.compile(r"""(?i)(api[_-]?key|secret|password|token)\\?["']?\s*[:=]\s*\\?(["'])[^"'\s\\]{12,}\\?\2"""),
+    # lines is not a secret (false alarm on a brownfield trial app, 2026-11-08). A value made of letters and `_` only that
+    # itself names a credential (`PLEASANTER_API_KEY: 'pleasanterApiKey'`, a map from config keys to property names) is a
+    # key name, not a key: skipped (false alarm on the tenant scripts of a taken-over app, 2026-12-08). A value with a
+    # digit, or one that does not hold the word, is still flagged.
+    "assigned-secret": re.compile(
+        r"""(?i)(api[_-]?key|secret|password|token)\\?["']?\s*[:=]\s*\\?(["'])"""
+        r"""(?![A-Za-z_]*(?:api[_-]?key|secret|password|token)[A-Za-z_]*\\?\2)[^"'\s\\]{12,}\\?\2"""),
 }
 
 
@@ -272,6 +278,13 @@ def role_record_problem(r: Path, env: str, e: dict) -> str | None:
         return (f"environments.json envs.{env}.role is {e.get('role')!r} but its record says {rec['value']!r} "
                 f"(edited by hand?) — restore the file, or the G4 owner records the role: pls profile set role "
                 f"<role> --env {env} --approver <owner> --quote \"<their words>\"")
+    if e.get("role") == "dev":                       # a stg/prod environment turned into dev drops G4 and --yes rules
+        import pls_records_shared as RS
+        reviewed = (RS.reviewed_roles(r) or {}).get(env)   # local git only, read once per process (no network)
+        if reviewed and reviewed != "dev":
+            return (f"{env} has the role {reviewed!r} on the reviewed main of the shared remote, and 'dev' here (a record "
+                    "added or removed, or environments.json edited) — a role lowered to dev counts only once it is "
+                    "merged into main through a reviewed pull request and fetched (ADR-0014 TB-1)")
     return None
 
 
@@ -1318,6 +1331,17 @@ def release_source(rel_dir: Path, rel_plan: dict, site: str) -> Path:
     return live_f if rel_plan.get("status") == "applied-differs" and live_f.exists() else src
 
 
+def carried_by(git: dict, base: dict, plan: dict) -> dict:
+    """The build restricted to what the baseline record can hold, so a part it never stores is not read as a change.
+    Meta keys a payload does not carry (SiteName, SiteGroupName: a release writes only ReferenceType / Body) are left
+    out. An adoption record (`pls adopt`) stores Title, Body, ReferenceType and SiteSettings only, never permissions:
+    against it git's permissions are left out (`release-plan` compares git with the fresh export of the site)."""
+    out = dict(git, meta={k: v for k, v in (git.get("meta") or {}).items() if k in (base.get("meta") or {})})
+    if plan.get("kind") == "adopt" and base.get("permissions") is None:
+        out.pop("permissions", None)
+    return out
+
+
 def des_agreement(r: Path, env: str, des_ids: list[str], releases: list[str]) -> list[dict]:
     """Findings of the built change against the named DES (ADR-0029 B, TD-67): per site of config/, the change from the
     last release applied on `env` before the earliest G2 approval of these DES (never one of `releases`, the releases a
@@ -1335,7 +1359,9 @@ def des_agreement(r: Path, env: str, des_ids: list[str], releases: list[str]) ->
         if before:
             src = release_source(*before[-1], d.name)
             label = f"{before[-1][1].get('release')} on {env}"
-            diffs = flat_diff(same_meta(payload_model(rj(src), e, d.name), git), git)
+            base = payload_model(rj(src), e, d.name)
+            built = carried_by(git, base, before[-1][1])
+            diffs = flat_diff(same_meta(base, built), built)
             change = classify(diffs) if diffs else None
         out += DA.compare(r, d.name, change, label, SC.unverified(git["settings"] | git["scripts"]), des)
     return out
@@ -1448,6 +1474,21 @@ def restore_readback(client, plan: dict, files: dict, e: dict, touched: list[str
         if diffs:
             bad.append(f"read-back {site}: {len(diffs)} difference(s) from {step['payload_file']} after the restore")
     return bad
+
+
+def records_shared_or_refuse(r: Path) -> None:
+    """Before a write outside dev, and before its confirmation: every gate record is committed and on the branch's
+    upstream (pls_records_shared, ADR-0014 TB-3). Checked once at the start, never between two writes: a record made
+    by a parallel command must not stop a run half-way or a restore."""
+    import pls_http as H
+    import pls_records_shared as RS
+    RS.FRAMEWORK = FRAMEWORK
+    not_shared = RS.problem(r)
+    if not_shared:
+        raise H.TransportError(f"REFUSED: {not_shared} (ADR-0014 TB-3)")
+    line = RS.checked_against(r)                     # the person sees which remote and commit were trusted
+    if line:
+        print(line)
 
 
 def write_guard_now(r: Path, env: str, release: str, what: str = "applying") -> None:
@@ -2233,7 +2274,7 @@ def refs_cmd(r: Path, a) -> int:
               f"L-REF-01); {possible} number(s) equal to a site id kept as written — mark a real one with --ref "
               "\"<context>\" --reason … --by <name> --quote \"<their words>\"")
         return 0
-    if not (a.reason and a.by and (a.quote or "").strip()):
+    if not (a.reason and (a.by or "").strip() and (a.quote or "").strip()):
         raise Fail("--keep needs --reason, --by (the person who decided) and --quote (their own words)")
     found = [(name, num) for name, num in resolve.items() if re.search(SX.id_pattern(num), a.keep)]
     if len(found) != 1:
@@ -2257,7 +2298,7 @@ def refs_cmd(r: Path, a) -> int:
         raise Fail(f"context {a.keep!r} not found around a ${{site:{name}}} in config/{a.site} scripts (copy it from `pls refs`)")
     f = r / "design" / "refs-literal.json"                  # the decision first: a later unpack applies it anyway
     doc = rj(f) if f.exists() else {"literal": []}
-    doc["literal"].append({"site": a.site, "number": num, "context": a.keep, "reason": a.reason, "by": a.by,
+    doc["literal"].append({"site": a.site, "number": num, "context": a.keep, "reason": a.reason, "by": a.by.strip(),
                            "quote": a.quote.strip(),
                            "date": datetime.now().astimezone().date().isoformat()})
     wj(f, doc)
@@ -2270,7 +2311,7 @@ def refs_cmd(r: Path, a) -> int:
 
 def _record_reference(r: Path, a, d: Path, resolve: dict) -> int:
     """A person says: this number, in this context, is a site id. Recorded first, then the git scripts change."""
-    if not (a.reason and a.by and (a.quote or "").strip()):
+    if not (a.reason and (a.by or "").strip() and (a.quote or "").strip()):
         raise Fail("--ref needs --reason, --by (the person who decided) and --quote (their own words)")
     found = [(name, num) for name, num in resolve.items() if re.search(SX.id_pattern(num), a.ref)]
     if len(found) != 1:
@@ -2294,7 +2335,7 @@ def _record_reference(r: Path, a, d: Path, resolve: dict) -> int:
     f = r / "design" / "refs-literal.json"
     doc = rj(f) if f.exists() else {"literal": []}
     doc.setdefault("reference", []).append({"site": a.site, "target": name, "number": num, "context": a.ref, "reason": a.reason,
-                                            "by": a.by, "quote": a.quote.strip(), "date": datetime.now().astimezone().date().isoformat()})
+                                            "by": a.by.strip(), "quote": a.quote.strip(), "date": datetime.now().astimezone().date().isoformat()})
     wj(f, doc)
     SX.load_literal(r)                                       # the decision holds for the rest of this run too
     for path, new in targets:
@@ -2761,6 +2802,11 @@ def sync_skills(proj: Path, fw: Path = FRAMEWORK) -> dict:
     """Install the framework's skills and launcher into the project. Skills pls installed that the framework no longer
     has are removed; folders pls did not install are left alone; template files are only reported (`template_notes`)."""
     dest = proj / ".claude" / "skills"
+    try:                                     # the hooks are part of a sync: a settings file it cannot update refuses
+        sf = proj / ".claude" / "settings.json"         # before anything is written, never half a sync
+        HK._merge(sf, HK._read(sf))                     # in memory only
+    except ValueError as ex:
+        raise Fail(f"{ex} — nothing was synced; after the fix, run pls skills sync again")
     vers, skills = _skill_versions(fw), {}
     lock_p = proj / ".claude" / "framework.lock"
     lock = rj(lock_p) if lock_p.exists() else {}
@@ -2780,6 +2826,7 @@ def sync_skills(proj: Path, fw: Path = FRAMEWORK) -> dict:
                 (tgt / f.relative_to(src)).write_bytes(f.read_bytes())
         skills[name] = {"version": vers.get(name, "?"), "sha256": _tree_sha(tgt)}
     (proj / "pls.py").write_text(LAUNCHER, encoding="utf-8", newline="\n")
+    hooks = HK.install(proj / ".claude" / "settings.json")    # an upgrade brings the hooks of the same framework
     notes = template_changes(lock, fw)
     now = FP.state(fw)                  # the pin: commit, its release tag, and whether the shipped parts had changes
     lock.update({"framework": "ai-dlc-pleasanter", "path": lock.get("path") or _relpath(fw, proj),
@@ -2787,7 +2834,7 @@ def sync_skills(proj: Path, fw: Path = FRAMEWORK) -> dict:
                  "synced": datetime.now().astimezone().isoformat(timespec="seconds"),
                  "skills": skills, "template": _template_hashes(fw)})
     wj(lock_p, lock)
-    return {**lock, "template_notes": notes}
+    return {**lock, "template_notes": notes, "hooks": hooks}
 
 
 def _version_key(v) -> tuple | None:
@@ -2854,7 +2901,7 @@ def skills_check(proj: Path, fw: Path = FRAMEWORK) -> list[str]:
     launcher = proj / "pls.py"
     if not launcher.exists() or launcher.read_bytes().replace(b"\r\n", b"\n") != LAUNCHER.encode("utf-8"):
         problems.append("pls.py: the launcher differs from the framework's (or is missing) - `pls skills sync` rewrites it")
-    return problems + template_changes(lock, fw)
+    return problems + HK.problems(proj / ".claude" / "settings.json") + template_changes(lock, fw)
 
 
 def init_project(target: Path, stage: str, release_target: str, approver: str | None, fw: Path = FRAMEWORK,
@@ -3268,14 +3315,11 @@ def _confirm(release: str, yes: bool, what: str, token: str = "the release id") 
     if yes:
         return True
     print(what)
-    if not sys.stdin or not sys.stdin.isatty():
+    typed = PP.typed(f"type {token} to confirm ({release}): ")
+    if typed is None:
         print("not confirmed — nothing written (no terminal to type the confirmation: a person runs this command "
               "in a terminal, or passes --yes themselves)")
         return False
-    try:
-        typed = input(f"type {token} to confirm ({release}): ").strip()
-    except EOFError:
-        typed = ""
     if typed != release:
         print("not confirmed — nothing written")
         return False
@@ -3288,8 +3332,14 @@ STANDING_PERMISSION_COMMANDS = ("apply", "bootstrap", "migrate")      # ADR-0024
 def _confirm_write(r: Path, cmd: str, env: str, release: str, yes: bool, what: str) -> str | None:
     """How a write to `env` is confirmed, or None when it is not: --yes (on the person's instruction), the standing
     permission for dev writes recorded in the person's words (ADR-0024: apply / bootstrap / migrate on role dev
-    only), or the release id typed at a terminal. The result goes into the release records."""
+    only), or the release id typed at a terminal. The result goes into the release records. Outside dev `--yes` is
+    refused: a stg write is always typed by the person (Nam, 2026-11-21; re-score N-05)."""
     if yes:
+        role = env_conf(r, env).get("role")
+        if role != "dev":
+            print(f"not confirmed — nothing written: --yes is for dev only; {env} has role {role!r}, where the person "
+                  f"runs `pls {cmd} {release}` in their own terminal and types the release id")
+            return None
         return "--yes"
     rec = PR.dev_writes(r, env) if cmd in STANDING_PERMISSION_COMMANDS else None
     if rec:
@@ -3391,6 +3441,7 @@ def http_cmd(r: Path, a) -> int:
                     GT.require(r, "G4", a.release, f"migrating data in {plan['env']}")
                 except GT.GateError as ex:
                     raise H.TransportError(str(ex))
+                records_shared_or_refuse(r)
             probs = migration_problems(r, migs)
             if probs:
                 raise H.TransportError(f"{a.release}: " + "; ".join(probs) + " (ADR-0004)")
@@ -3498,6 +3549,7 @@ def http_cmd(r: Path, a) -> int:
                     GT.require(r, "G4", a.release, f"applying to {plan['env']}")
                 except GT.GateError as ex:
                     raise H.TransportError(str(ex))
+                records_shared_or_refuse(r)
             if plan.get("status") != "planned":
                 raise H.TransportError(not_planned_message(a.release, plan))
             if MI.pending(plan):                         # ADR-0004 order: backup → conversion → configuration
@@ -3631,6 +3683,7 @@ def http_cmd(r: Path, a) -> int:
                     GT.require(r, "G4", a.release, f"creating sites in {plan['env']}")
                 except GT.GateError as ex:
                     raise H.TransportError(str(ex))
+                records_shared_or_refuse(r)
             confirmed = _confirm_write(r, "bootstrap", plan["env"], a.release, a.yes,
                                        f"create {[s['site'] for s in plan['steps']]} under {plan['parent_id']} in "
                                        f"{plan['env']} ({conn['url']}) — undo is manual (ADR-0007)")
@@ -3719,11 +3772,16 @@ def http_cmd(r: Path, a) -> int:
                         GT.require(r, "G4", a.release, f"tests that change records in {a.env}")
                     except GT.GateError as ex:
                         raise H.TransportError(str(ex))
+                    records_shared_or_refuse(r)
                     target = load_plan(r / "releases" / a.release / "plan.json").get("env")
                     if target != a.env:
                         raise H.TransportError(f"{a.release} is a release for {target!r}, not {a.env!r} — its G4 does not "
                                                f"cover tests in {a.env}")
-                elif not _confirm(a.env, a.yes, f"{len(specs)} test(s) create, change or delete records in {a.env} "
+                elif a.yes:                    # outside dev the person types it (re-score N-05)
+                    print(f"not confirmed — nothing written: --yes is for dev only; without --release <R> (its G4) "
+                          f"the person runs this test in their own terminal and types {a.env}")
+                    return 1
+                elif records_shared_or_refuse(r) or not _confirm(a.env, False, f"{len(specs)} test(s) create, change or delete records in {a.env} "
                                                 f"({conn['url']}); no --release with a G4 approval was named",
                                   token="the environment name"):
                     return 1
@@ -4272,14 +4330,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--site", action="append", required=True)
     s = sp.add_parser("apply", help="apply a planned release over HTTP, then export and mark-applied")
     s.add_argument("release")
-    s.add_argument("--yes", action="store_true", help="skip typing the release id (only when the person asks for it)")
+    s.add_argument("--yes", action="store_true", help="dev only: skip typing the release id when the person asks for it (refused outside dev)")
     s = sp.add_parser("migrate", help="run the data migrations of a planned release over HTTP (bulkupsert, ADR-0004), before apply")
     s.add_argument("release")
     s.add_argument("--rollback", action="store_true", help="send each migration's rollback.data (prepared by a person from backup/)")
-    s.add_argument("--yes", action="store_true", help="skip typing the release id (only when the person asks for it)")
+    s.add_argument("--yes", action="store_true", help="dev only: skip typing the release id when the person asks for it (refused outside dev)")
     s = sp.add_parser("bootstrap", help="create the sites of a bootstrap plan over HTTP, then bind (ADR-0007)")
     s.add_argument("release")
-    s.add_argument("--yes", action="store_true")
+    s.add_argument("--yes", action="store_true", help="dev only: skip typing the bootstrap id when the person asks for it (refused outside dev)")
     s.add_argument("--absent", action="append", metavar="SITE",
                    help="a person checked that SITE (no answer in the last run) was not created; create it again")
     s = sp.add_parser("test", help="run test specs over HTTP; each spec's as_key picks the role's key")
@@ -4290,7 +4348,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--var", action="append", default=[], metavar="NAME=VALUE", help="fixture for spec vars (e.g. e=<record id>)")
     s.add_argument("--release", help="outside dev: the release under test; its recorded G4 approval allows tests that change records")
     s.add_argument("--yes", action="store_true",
-                   help="outside dev without --release: skip typing the environment name (only when the person asks for it)")
+                   help="refused outside dev: there the person types the environment name, or names --release <R> with its G4")
     s = sp.add_parser("kb-verify", help="run the KB probes on a dev environment (creates probe sites in values.kb_probe_parent)")
     s.add_argument("--env", required=True)
     s.add_argument("--yes", action="store_true", help="skip the typed confirmation (only when the person allowed it)")
@@ -4395,8 +4453,9 @@ def build_parser() -> argparse.ArgumentParser:
                                      "what release-plan would refuse; exit 1 while any is found")
     s.add_argument("--site", help="one site (default: every site in config/)")
     s = sp.add_parser("hook", help="Claude Code hooks of this project (ADR-0029): pre / post / stop read the event on "
-                      "stdin (run by Claude Code, not by hand); install adds them to .claude/settings.json")
-    s.add_argument("action", choices=["pre", "post", "stop", "start", "model", "install"])
+                      "stdin (run by Claude Code, not by hand); install adds them to .claude/settings.json; check "
+                      "runs the installed pre hook once and says whether it works (it fails open in a session)")
+    s.add_argument("action", choices=["pre", "post", "stop", "start", "model", "install", "check"])
     s = sp.add_parser("drift-watch", help="read only: export + drift of the environments this machine checks (team rollout "
                       "A1); install / remove register the job with Windows Task Scheduler")
     s.add_argument("action", choices=["run", "show", "install", "remove"])
@@ -4467,6 +4526,18 @@ def _main(argv=None) -> int:
                   "or fill environments.json and .pls/connections.json by hand")
         return 0
     r = root()
+    who = PP.decision(a)
+    if who == "" and a.cmd == "refs":           # refs names the person in --by; the other commands require a name
+        raise Fail("--keep / --ref need --by: the name of the person who decided (I4)")
+    if who == "":                               # argparse requires the name; a blank one is nobody (I4)
+        raise Fail("the name of the person who decided is blank — nothing recorded (I4)")
+    if who:                                     # a decision record: the person types at their own terminal (I4)
+        why = PP.confirm(who, PP.summary(a), "your name as it is recorded")
+        if why:
+            line = PP.command_line(list(argv or sys.argv[1:]))
+            note = PP.quote_note(line, os.name == "nt")
+            raise Fail(f"{why} — nothing recorded. A decision is recorded only by the person who made it, typing at "
+                       f"their own terminal (I4); hand them the command:\n  {line}{note}")
     try:
         SX.load_literal(r)
     except ValueError as ex:
@@ -4479,6 +4550,8 @@ def _main(argv=None) -> int:
             if lock.get("dirty") is not False or not FP.valid_commit(lock.get("commit")):
                 print("WARNING: the framework had uncommitted changes, or git could not read it — writes outside dev stay "
                       "refused until the project is synced from a clean release tag (ADR-0022)")
+            if lock.get("hooks"):
+                print(f".claude/settings.json: hooks updated ({', '.join(lock['hooks'])}) - commit it")
             for line in lock["template_notes"]:
                 print(line)
             return 0
@@ -4892,6 +4965,10 @@ def _main(argv=None) -> int:
         return 1 if found else 0
 
     if a.cmd == "hook":                                 # pre / post / stop never reach here (main)
+        if a.action == "check":                         # read only: runs the installed pre hook once, as Claude Code does
+            found = HK.self_test(r)
+            print("\n".join(found) if found else "hooks installed, current, and the pre hook denies an edit under gates/")
+            return 1 if found else 0
         try:
             added = HK.install(r / ".claude" / "settings.json")
         except ValueError as ex:

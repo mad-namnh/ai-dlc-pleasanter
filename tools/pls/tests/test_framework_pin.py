@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[1]))
 sys.path.insert(0, str(HERE.parent))
 import pls  # noqa: E402
+from person_at_terminal import types_the_confirmation  # noqa: E402
 import pls_framework_pin as FP  # noqa: E402
 import pls_gate as GT  # noqa: E402
 import pls_hooks as HK  # noqa: E402
@@ -154,6 +155,9 @@ class ProblemTest(unittest.TestCase):
             self.assertIsNone(FP.newer_release(self.r, newer, self.r))                   # the tag is the pinned commit
 
 
+# these tests check the G4 record; that records are committed and pushed is checked by
+# test_stg_writes_need_gate_records_on_the_shared_remote.py against a real repository and remote
+@mock.patch("pls_records_shared.problem", new=lambda root: None)
 class WriteGuardTest(unittest.TestCase):
     """apply outside dev refuses on any pin problem before any write; dev only warns."""
     setUp = TG.StgWriteTest.setUp
@@ -162,6 +166,7 @@ class WriteGuardTest(unittest.TestCase):
     stg = TG.StgWriteTest.stg
     writes = TG.StgWriteTest.writes
 
+    @types_the_confirmation          # stg: the person types the id; --yes is for dev only
     def test_stg_apply_is_refused_when_the_framework_is_not_the_pinned_version(self):
         self.stg()
         lock(self.r)
@@ -169,13 +174,13 @@ class WriteGuardTest(unittest.TestCase):
         n = len(self.fake.calls)
         out = io.StringIO()
         with mock.patch.object(FP, "state", return_value=dict(PINNED, dirty=True)), contextlib.redirect_stderr(out),                 contextlib.redirect_stdout(out):
-            self.assertNotEqual(pls.main(["apply", "R-20261108-01", "--yes"]), 0)
+            self.assertNotEqual(pls.main(["apply", "R-20261108-01"]), 0)
         self.assertEqual(self.writes(n), [])
         self.assertIn("uncommitted changes", out.getvalue())
         self.assertEqual(json.loads((self.r / "releases/R-20261108-01/plan.json").read_text(encoding="utf-8"))["status"],
                          "planned")                                         # refused before writing: still planned
         with mock.patch.object(FP, "state", return_value=PINNED):         # the pinned version: the release goes on
-            pls.main(["apply", "R-20261108-01", "--yes"])
+            pls.main(["apply", "R-20261108-01"])
         self.assertTrue(self.writes(n))
 
     def test_stg_bootstrap_and_record_changing_tests_are_refused_before_the_confirmation(self):

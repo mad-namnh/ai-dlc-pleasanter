@@ -35,6 +35,9 @@ NOT_IN_A_PROJECT = {
     "commondir": "git's own file",
     "packed-refs": "git's own file",
     ".keep": "keeps an empty folder in git; not part of the layout",
+    "hook-self-test.json": "named only in the event `pls hook check` sends to the pre hook; never created",
+    "bin": "Git for Windows: <Git>/bin/bash.exe, where `pls hook check` looks for Git Bash",
+    "bash.exe": "Git for Windows: <Git>/bin/bash.exe, where `pls hook check` looks for Git Bash",
     "templates": "framework repository: templates/project",
     "project": "framework repository: templates/project",
     "README.md": "framework repository: skills/README.md (skill versions)",
@@ -54,6 +57,7 @@ NOT_IN_A_PROJECT = {
     "*.admin.key": "machine profile of `pls setup`, under the user's home folder",
     "dev.json": "machine profile of `pls setup`, under the user's home folder",
     "projects": "Claude Code transcripts, under the user's home folder (pls usage)",
+    "System32": "the Windows system folder, where the release user's git may be installed (pls_records_shared)",
     "subagents": "Claude Code transcripts, under the user's home folder (pls usage)",
     "*.jsonl": "a Claude Code transcript <session>.jsonl, under the user's home folder (pls usage); the run log "
                "<day>-<actor>.jsonl is in the tree",

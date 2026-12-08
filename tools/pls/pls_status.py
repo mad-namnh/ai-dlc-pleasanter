@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pls_front_matter as FM
 import pls_gate as GT
+import pls_hooks as HK
 import pls_phase_check as PC
 import pls_profile_records as PR
 
@@ -117,8 +118,10 @@ def collect(root: Path) -> dict:
     try:
         GT.load(root)
     except GT.GateError as ex:
-        return {"items": [_open(0, "records", "gates/", str(ex), "a person repairs or removes the record")], "sandboxes": []}
+        return {"items": [_open(0, "records", "gates/", str(ex), "a person repairs or removes the record")], "sandboxes": [],
+                "warnings": warnings(root)}
     profile = PR.effective_profile_text(root)
+    build_now = GT.build_digest(root)               # once per call: compared with each G3's bound build
     origin = GT.origin(root)
     m = _TARGET.search(profile)
     target = m.group(1) if m else "<target>"
@@ -165,12 +168,16 @@ def collect(root: Path) -> dict:
                 state, nxt = f"{len(findings[did])} finding(s) of pls check p2", f"fix them: pls check p2 ({findings[did][0]})"
             items.append(_open(6, "P2", did, state, nxt))
             continue
-        if (g2.get("bound_des") or {}).get(did) not in (None, GT.des_digest(root, did)):
+        bound = (g2.get("bound_des") or {}).get(did)
+        if bound is not None and not GT.des_matches(root, did, bound):
             items.append(_open(6, "P2", did, "edited after its G2", "ask G2 again for the edited design"))
             continue
         ok3, g3 = _approved(root, "G3", item=did)
         if not ok3:
-            since = g2["_t"]
+            # the earliest G2 approval, as `pls check p3` takes it (pls_des_agreement.designs): a design approved again
+            # does not undo the dev releases P3 made after the first approval
+            since = min(x["_t"] for x in GT.load(root) if x["gate"] == "G2" and x["decision"] == "approved"
+                        and did in x.get("items", []))
             built = any(p.get("env_role") == "dev" and p.get("status") in ("applied", "applied-differs")
                         and (_when(p.get("applied_at")) or since) > since for p in releases.values())
             if g3:
@@ -184,7 +191,14 @@ def collect(root: Path) -> dict:
                                    "build (skill pls-p3-config-builder): pls lint; then pls release-plan --env dev "
                                    "--release R-<date>-NN-dev --export <site>=<export> …"))
             continue
+        # the binding matters only until the release is planned (release-plan checks it; G4 then binds the plan),
+        # and it is read as release-plan reads it: a missing key or another digest
+        stale = "bound_build" not in g3 or g3["bound_build"] != build_now
         for rel in g3.get("releases") or []:
+            if stale and releases.get(rel) is None:
+                items.append(_open(5, "P4", f"{did} / {rel}", "config/ changed after its G3 (or G3 predates the binding)",
+                                   f"pls check p3 --env {target} --des {did}; then ask G3 again for the build as it is"))
+                continue
             step = _release_step(root, rel, releases.get(rel), target)
             if step:
                 items.append(_open(4, "P5", f"{did} / {rel}", *step))
@@ -219,12 +233,37 @@ def collect(root: Path) -> dict:
     except (OSError, UnicodeDecodeError, ValueError, AttributeError):
         pass                                        # every other command refuses a broken environments.json itself
     items.sort(key=lambda x: x["rank"])
-    return {"items": items, "sandboxes": sandboxes, "target": target}
+    return {"items": items, "sandboxes": sandboxes, "target": target, "warnings": warnings(root)}
+
+
+def warnings(root: Path) -> list[str]:
+    """What makes the project's guardrails or rules silently absent: the hooks (they fail open), the project profile
+    `CLAUDE.md`, the launcher `pls.py` and the code owners who review records on the shared remote. Shown before the
+    open items."""
+    found = list(HK.problems(root / ".claude" / "settings.json"))
+    if not (root / "CLAUDE.md").is_file():
+        found.append("CLAUDE.md: missing — the project profile and the agent's rules are not loaded; restore it from "
+                     "git (a new project gets it from pls init)")
+    if not (root / "pls.py").is_file():
+        found.append("pls.py: the launcher is missing — the hooks and `python pls.py` cannot run; `pls skills sync` "
+                     "writes it")
+    try:
+        owners = (root / ".github" / "CODEOWNERS").read_text(encoding="utf-8")
+    except OSError:
+        owners = None
+    if owners is None:                                 # without it no review of gates/ and releases/ is asked
+        found.append(".github/CODEOWNERS: missing — no review of gates/ and releases/ is asked on the shared remote; "
+                     "copy it from the framework's templates/project/.github/ and name two GitHub users (docs/setup.md, "
+                     "\"The shared remote\")")
+    elif "@OWNER" in owners or "@SECOND" in owners:      # GitHub ignores an unknown owner: no review would be asked
+        found.append(".github/CODEOWNERS: still names @OWNER / @SECOND — replace them with two GitHub users before the "
+                     "first stg release (docs/setup.md, \"The shared remote\")")
+    return found
 
 
 def render(state: dict) -> str:
     items = state["items"]
-    lines = []
+    lines = [f"WARNING: {w}" for w in state.get("warnings") or []]
     if not items:
         lines.append("Nothing open: every requirement is designed, released and approved.")
         lines.append("Next: P6 — pls drift on the released environment (skill pls-p6-maintenance-triage for an inquiry), "
@@ -239,7 +278,8 @@ def render(state: dict) -> str:
                 groups.append([x])
         for g in groups:
             name = g[0]["item"] if len(g) == 1 else f"{g[0]['item']} … {g[-1]['item']} ({len(g)})"
-            lines.append(f"  {g[0]['phase']:<10} {name:<24} {g[0]['state']}")
+            shown = g[0]['state'] if len(g) == 1 else f"each: {g[0]['state']}"   # (4) items, 1 finding each
+            lines.append(f"  {g[0]['phase']:<10} {name:<24} {shown}")
         lines.append(f"Next: {items[0]['next']}")
     for s in state.get("sandboxes") or []:
         name = s[4:] if s.startswith("dev-") else s

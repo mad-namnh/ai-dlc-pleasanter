@@ -4,7 +4,8 @@ The agent never approves a gate. After the person states a decision, `pls gate` 
 under `gates/`, named by date, gate, time and a random suffix, so records of parallel branches never share a
 name and a record is never overwritten. The record is what other
 commands trust:
-- `release-plan` for a non-dev target needs a G3 approval of that release;
+- `release-plan` for a non-dev target needs a G3 approval of that release, bound to the build it approved
+  (`config/` as it was at G3): a later change to `config/` needs G3 again (TD-71);
 - `apply` / `bootstrap` / `migrate` outside dev, and `package` everywhere, need a G4 approval naming that release
   or bootstrap id, bound to its content (pls_release_digest): a release changed after G4 is refused; tests that
   change records outside dev need that G4 or the person's confirmation;
@@ -45,13 +46,48 @@ class GateError(Exception):
     pass
 
 
+# The status lines of a DES (front matter `status:`, body `- **Status:**`, des-template.md). The lifecycle rewrites them
+# after each gate decision, so they are not part of the design the approver saw.
+_STATUS_LINE = re.compile(rb"^(?:status:|- \*\*Status:\*\*)[^\n]*\n?", re.M)
+
+
 def des_digest(root: Path, did: str) -> str | None:
-    """sha256 of design/decisions/<did>-*.md (or <did>.md), line ends as LF (a checkout with CRLF is the same design);
+    """sha256 of design/decisions/<did>-*.md (or <did>.md), line ends as LF (a checkout with CRLF is the same design)
+    and without its status lines (writing "G2 approved" after the decision does not change the design);
     None when there is not exactly one such file."""
     d = root / "design" / "decisions"
     hits = [p for p in (d.iterdir() if d.is_dir() else []) if p.is_file()
             and re.fullmatch(rf"{re.escape(did)}(?:-.*)?\.md", p.name)]
-    return hashlib.sha256(hits[0].read_bytes().replace(b"\r\n", b"\n")).hexdigest() if len(hits) == 1 else None
+    if len(hits) != 1:
+        return None
+    return hashlib.sha256(_STATUS_LINE.sub(b"", hits[0].read_bytes().replace(b"\r\n", b"\n"))).hexdigest()
+
+
+def des_matches(root: Path, did: str, bound: str) -> bool:
+    """True when `bound` (a G2 record's digest) is the DES as it stands. A record written before status lines were
+    left out holds the digest of the whole file: it still matches while the file is byte for byte that file."""
+    if bound == des_digest(root, did):
+        return True
+    d = root / "design" / "decisions"
+    hits = [p for p in (d.iterdir() if d.is_dir() else []) if p.is_file()
+            and re.fullmatch(rf"{re.escape(did)}(?:-.*)?\.md", p.name)]
+    return len(hits) == 1 and bound == hashlib.sha256(hits[0].read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def build_digest(root: Path) -> str | None:
+    """sha256 of the build as it stands: every file under config/, by its path and content, line ends as LF (a
+    checkout with CRLF is the same build). A G3 approval stores it, and release-plan outside dev compares it, so a
+    config/ change after G3 — one the designs were never compared with — is not planned on that G3 (TD-71).
+    None when there is no config/ folder."""
+    d = root / "config"
+    if not d.is_dir():
+        return None
+    h = hashlib.sha256()
+    for p in sorted(d.rglob("*"), key=lambda x: x.relative_to(d).as_posix()):
+        if p.is_file():
+            h.update(p.relative_to(d).as_posix().encode("utf-8") + b"\0")
+            h.update(hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).digest())
+    return h.hexdigest()
 
 
 def grants(profile_text: str) -> dict[str, dict[str, date | None]]:
@@ -241,6 +277,9 @@ def _record_problem(g, now: datetime) -> str | None:
         return "bound_des is not a map of DES id → sha256"
     if not isinstance(g.get("env", ""), str):
         return "env is not an environment name"
+    bb = g.get("bound_build")
+    if bb is not None and not (isinstance(bb, str) and re.fullmatch(r"[0-9a-f]{64}", bb)):
+        return "bound_build is not a sha256"
     for k in ("items", "releases"):        # a string would match ids by substring ("R-30" contains "R-3")
         v = g.get(k, [])
         if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
@@ -311,6 +350,9 @@ def record(root: Path, gate: str, decision: str, approver: str, quote: str, item
     if gate == "G2" and decision == "approved":
         # what the person approved: the content of each DES, so a later edit is not taken for the approved design
         rec["bound_des"] = {i: des_digest(root, i) for i in items}
+    if gate == "G3" and decision == "approved":
+        # what the person approved: the build compared with its designs; release-plan refuses a later config/ change
+        rec["bound_build"] = build_digest(root)
     if gate == "G4" and decision == "approved":
         # what the person approved: the content of each planned release (unplanned ids stay unbound → apply refuses)
         bound = {}
@@ -346,6 +388,14 @@ def require(root: Path, gate: str, release: str, why: str) -> None:
         raise GateError(f"{why} needs a recorded {gate} approval of {release} "
                         f"({'last decision: ' + g['decision'] if g else 'none recorded'}) — "
                         f"after the person approves, record it with `pls gate {gate} --approver <name> --release {release} --quote …`")
+    if gate == "G3":
+        again = (f"run `pls check p3 --env <target> --des DES-…` and let the approver record G3 of {release} again")
+        if "bound_build" not in g:
+            raise GateError(f"{why}: the G3 approval of {release} was recorded before G3 bound the build — "
+                            f"nothing shows which config/ it approved; {again}")
+        if g["bound_build"] != build_digest(root):
+            raise GateError(f"{why}: config/ changed after the G3 approval of {release} — the designs were not "
+                            f"compared with this build; {again}")
     if gate == "G4":
         try:
             why_not = RD.check(root, release, (g.get("bound") or {}).get(release))

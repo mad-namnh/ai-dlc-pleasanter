@@ -75,6 +75,19 @@ def load_connection(root: Path, env: str) -> dict:
             if not (me.get("sandbox_of") == alias and me.get("role") == "dev" and (all_envs.get(alias) or {}).get("role") == "dev"):
                 raise TransportError(f"environment '{env}': a connection alias is allowed only for a dev sandbox of a dev "
                                      f"environment (sandbox_of = connection, both role dev) — got connection {alias!r}")
+            import pls_records_shared as RS                   # the base's role as reviewed, not only the file
+            import pls_profile_records as PR
+            try:
+                local = (PR.latest(root, PR.ROLE, alias) or {}).get("value")   # and as recorded here
+            except Exception:                                  # an unreadable record: no alias (fail closed)
+                local = "unreadable"
+            if local and local != "dev":
+                raise TransportError(f"environment '{env}': its base {alias!r} is recorded with the role {local!r} — a "
+                                     "connection alias is allowed only for a sandbox of a dev environment")
+            reviewed = (RS.reviewed_roles(root) or {}).get(alias)
+            if reviewed and reviewed != "dev":
+                raise TransportError(f"environment '{env}': its base {alias!r} has the role {reviewed!r} on the reviewed "
+                                     "main — a connection alias is allowed only for a sandbox of a dev environment")
             c = allc.get(alias)
     if c is not None and not isinstance(c, dict):
         raise TransportError(f"{f}: the entry for '{env}' must be an object (url, keys, allow_write)")

@@ -1,6 +1,7 @@
 """After P3 the built change is compared with the DES that ship it: `pls check p3 --env --des`, and G3 refuses an
 approval while the comparison reports a finding, unless the approver accepts it with a reason (ADR-0029 B, TD-67)."""
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -14,6 +15,7 @@ HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[1]))
 sys.path.insert(0, str(HERE.parent))
 import pls  # noqa: E402
+from person_at_terminal import setUpModule, tearDownModule  # noqa: E402,F401 — the person confirms each decision
 import pls_gate as GT  # noqa: E402
 import pls_phase_check as PC  # noqa: E402
 import test_pls as TP  # noqa: E402 — a module, so its test class is not collected twice
@@ -125,6 +127,58 @@ class DesAgreementTest(unittest.TestCase):
             p.write_text(json.dumps(rec), encoding="utf-8")
         self.assertIn(f"DES-001: its G2 approval ({old['at']}) holds no content digest of the DES — approve it again at "
                       "G2, so the build is compared with the design the approver saw", self.msgs())
+
+    def test_rewriting_the_status_lines_after_a_gate_is_not_an_edit_of_the_design(self):
+        self.des(DES + "\n- **Status:** awaiting G2\n")
+        self.g2()
+        p = self.r / "design/decisions/DES-001-x.md"
+        p.write_text(p.read_text(encoding="utf-8").replace("status: G2 approved", "status: G2 approved (Nam, 2026-11-02)")
+                     .replace("- **Status:** awaiting G2", "- **Status:** G2 approved (Nam, 2026-11-02)"), encoding="utf-8")
+        self.assertFalse(any("changed since its G2 approval" in x for x in self.msgs()))
+        p.write_text(p.read_text(encoding="utf-8").replace("rung: 1", "rung: 2"), encoding="utf-8")
+        self.assertTrue(any(x.startswith("DES-001: DES-001-x.md changed since its G2 approval") for x in self.msgs()))
+
+    def test_a_g2_record_holding_the_whole_file_digest_still_matches_that_file(self):
+        p = self.r / "design/decisions/DES-001-x.md"
+        whole = hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        for g in (self.r / "gates").glob("*.json"):                     # written before status lines were left out
+            rec = json.loads(g.read_text(encoding="utf-8"))
+            rec["bound_des"] = {"DES-001": whole}
+            g.write_text(json.dumps(rec), encoding="utf-8")
+        self.assertFalse(any("changed since its G2 approval" in x for x in self.msgs()))
+        p.write_text(p.read_text(encoding="utf-8").replace("status: G2 approved", "status: G2 approved (Nam)"),
+                     encoding="utf-8")                                 # that record bound the status line too
+        self.assertTrue(any("changed since its G2 approval" in x for x in self.msgs()))
+
+    def test_an_adoption_record_is_compared_only_on_what_it_holds(self):
+        for p in (self.r / "releases/R-0-dev").iterdir():
+            p.unlink()
+        (self.r / "releases/R-0-dev").rmdir()
+        tree = self.r / "config/a"
+        meta = json.loads((tree / "meta.json").read_text(encoding="utf-8"))
+        (tree / "meta.json").write_text(json.dumps(dict(meta, SiteName="A", SiteGroupName="G")), encoding="utf-8")
+        (tree / "permissions.json").write_text(json.dumps({"inherit": "${site:a}", "entries": []}), encoding="utf-8")
+        d = self.r / "releases/A-0-dev-a"                              # what `pls adopt` stores: four keys, no permissions
+        d.mkdir(parents=True)
+        pl = pls.payload(pls.read_tree(tree), TP.ENVS["envs"]["dev"], "a")
+        (d / "payload-a.json").write_text(json.dumps({k: pl.get(k) for k in ("Title", "Body", "ReferenceType",
+                                                                             "SiteSettings")}), encoding="utf-8")
+        plan = {"release": "A-0-dev-a", "env": "dev", "sites": ["a"], "status": "applied", "kind": "adopt",
+                "applied_at": "2026-11-01T10:00:00+09:00", "per_site": {"a": {"payload_file": "payload-a.json"}}}
+        (d / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+        self.des(DES.replace("site: a", "site: b"))
+        self.g2()
+        self.assertEqual(self.msgs(), [], "meta keys and permissions the record never holds are no change")
+        plan.pop("kind")                                               # a release that wrote no permissions: git adds them
+        (d / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+        self.assertTrue(any(x.startswith("a: changed since A-0-dev-a on dev") for x in self.msgs()))
+        plan["kind"] = "adopt"
+        (d / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+        site = tree / "site.json"                                      # a real change of the settings is still seen
+        s = json.loads(site.read_text(encoding="utf-8"))
+        s["NotProvenKey"] = False
+        site.write_text(json.dumps(s, ensure_ascii=False, indent=2), encoding="utf-8")
+        self.assertTrue(any(x.startswith("a: changed since A-0-dev-a on dev") for x in self.msgs()))
 
     def test_the_baseline_is_never_a_release_the_g3_names(self):
         d = self.r / "releases/R-00-dev"                                # an earlier release holding the same state

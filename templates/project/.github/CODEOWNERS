@@ -1,0 +1,13 @@
+# Records, release plans and the project's rules change on main only with a code owner's review (ADR-0014 TB-3).
+# Replace OWNER with the G4 owner's GitHub user name and SECOND with a second approver's, push, then turn on
+# "Require review from Code Owners" in the protection of main (docs/setup.md, "The shared remote"). Two owners,
+# because nobody can approve their own pull request: the owner's G4 records are reviewed by the second, and back.
+/gates/            @OWNER @SECOND
+/releases/         @OWNER @SECOND
+/environments.json @OWNER @SECOND
+/CLAUDE.md         @OWNER @SECOND
+/.claude/          @OWNER @SECOND
+/.github/          @OWNER @SECOND
+/pls.py            @OWNER @SECOND
+/.gitignore        @OWNER @SECOND
+/.gitattributes    @OWNER @SECOND

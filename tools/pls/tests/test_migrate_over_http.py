@@ -11,6 +11,7 @@ from unittest import mock
 
 import pls
 import pls_gate as GT
+from person_at_terminal import types_the_confirmation  # noqa: E402
 import pls_http as H
 import test_gate as TG
 import test_http as TH
@@ -18,6 +19,9 @@ import test_http as TH
 MIG = "migrations/m1"
 
 
+# these tests check the G4 record; that records are committed and pushed is checked by
+# test_stg_writes_need_gate_records_on_the_shared_remote.py against a real repository and remote
+@mock.patch("pls_records_shared.problem", new=lambda root: None)
 class MigrateTest(unittest.TestCase):
     setUp = TH.HttpTest.setUp
     tearDown = TH.HttpTest.tearDown
@@ -117,21 +121,32 @@ class MigrateTest(unittest.TestCase):
         self.assertEqual(pls.main(["migrate", "R-1", "--yes"]), 2)               # side_effects.mail is unknown
         self.assertEqual(self.bulk(n), [])
 
+    @types_the_confirmation          # stg: the person types the id; --yes is for dev only
     def test_stg_needs_g4_and_the_g4_covers_the_migration_folder(self):
         self.stg()
         R = "R-20261108-01"
         self.migration(R)
         n = len(self.fake.calls)
-        self.assertEqual(pls.main(["migrate", R, "--yes"]), 2)                   # no G4
+        self.assertEqual(pls.main(["migrate", R]), 2)                   # no G4
         GT.record(self.r, "G4", "approved", "Nam", "G4 approved with the migration", [], [R], "2026-11-08")
         m = json.loads((self.r / MIG / "migration.json").read_text(encoding="utf-8"))
         m["data"][0]["ClassB"] = "changed after G4"
         (self.r / MIG / "migration.json").write_text(json.dumps(m), encoding="utf-8")
-        self.assertEqual(pls.main(["migrate", R, "--yes"]), 2)                   # content differs from what G4 approved
+        self.assertEqual(pls.main(["migrate", R]), 2)                   # content differs from what G4 approved
         self.assertEqual(self.bulk(n), [])
         GT.record(self.r, "G4", "approved", "Nam", "G4 approved again after seeing the new data", [], [R], "2026-11-08")
-        self.assertEqual(pls.main(["migrate", R, "--yes"]), 0)
+        self.assertEqual(pls.main(["migrate", R]), 0)
         self.assertEqual(len(self.bulk(n)), 1)
+
+    def test_stg_migrate_refuses_records_not_shared_before_anything_is_sent(self):
+        self.stg()
+        R = "R-20261108-01"
+        self.migration(R)
+        GT.record(self.r, "G4", "approved", "Nam", "G4 approved with the migration", [], [R], "2026-11-08")
+        n = len(self.fake.calls)
+        with mock.patch("pls_records_shared.problem", return_value="gates/ has 1 record change(s) not committed"):
+            self.assertEqual(pls.main(["migrate", R, "--yes"]), 2)
+        self.assertEqual(self.bulk(n), [])
 
     def test_stg_migrate_checks_the_pinned_framework_before_asking_the_person(self):
         # ADR-0022: the pin is checked next to G4, before the confirmation and before any bulkupsert

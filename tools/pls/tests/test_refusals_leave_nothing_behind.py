@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pls  # noqa: E402
+from person_at_terminal import setUpModule, tearDownModule  # noqa: E402,F401 — the person confirms each decision
 import pls_http as H  # noqa: E402
 import pls_side_effects as SE  # noqa: E402
 import test_http as TH  # noqa: E402
@@ -138,6 +139,7 @@ class PlanningRefusalsWriteNoRelease(unittest.TestCase):
         jobs.mkdir(parents=True)
         (jobs / "nightly.js").write_text("const id = ${site:b};", encoding="utf-8")
         (jobs / SE.JOBS_INDEX).write_text(json.dumps([{"name": "nightly", "schedule": "毎日", "enabled": True}]), encoding="utf-8")
+        TP.approve_g3()                                               # G3 approves the build with the job
         self.assertEqual(self.release_plan(sa, sb)[0], 0)
         plan_file = self.r / "releases/R1/plan.json"
         plan = read(plan_file)

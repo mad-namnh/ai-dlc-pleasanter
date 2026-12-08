@@ -1,0 +1,21 @@
+Reason (readiness re-score 2026-11-21, N-01 / N-05; Nam: "Bắt gõ ở terminal (Recommended)", "Cấm --yes trên stg (Recommended)"):
+rules 1 and 3 of the project CLAUDE.md template match pls: decision records are run by the person at their own
+terminal, and --yes is dev only. Protected path (templates/project/CLAUDE.md): Nam applies.
+Apply: git apply plans/2026-11-21-readiness-to-trial/proposed-template-claude-md.patch
+
+diff --git a/templates/project/CLAUDE.md b/templates/project/CLAUDE.md
+index a21cf98..9fc3971 100644
+--- a/templates/project/CLAUDE.md
++++ b/templates/project/CLAUDE.md
+@@ -29,9 +29,9 @@ Filled in when the project is created; the lifecycle skill reads it.
+ 
+ ## Hard rules
+ 
+-1. **You never approve a gate.** At G1–G4 you present the evidence, ask and wait. You record the decision only after the person states it, with `pls gate` (approver from this profile, their words as `--quote`). The rows Origin, Approvers and Operators below and every environment `role` change only through `pls profile set … --quote "<their words>"`, never by hand. Approvers, Operators and `role` are stated only by the G4 owner; a G4 delegation always names its last day (`G4 until <YYYY-MM-DD>: <name>`).
++1. **You never approve a gate.** At G1–G4 you present the evidence, ask and wait. After the person states it, you fill in `pls gate` (approver from this profile, their words as `--quote`) and hand it to them: they run it at their own terminal and type their name — `pls` refuses a decision record from your shell. The rows Origin, Approvers and Operators below and every environment `role` change only through `pls profile set … --quote "<their words>"`, run the same way, never by hand. Approvers, Operators and `role` are stated only by the G4 owner; a G4 delegation always names its last day (`G4 until <YYYY-MM-DD>: <name>`).
+ 2. **Writes only to environments `pls` allows:** `role: dev`, or stg after G4, with `allow_write: true` in the operator's `.pls/connections.json`. Never change roles or `allow_write` to get past a refusal. Never write to prod.
+-3. **`pls apply` / `pls bootstrap` / `pls migrate`, and `pls test` outside dev, need the person:** they run the command in their terminal, or they tell you to add `--yes` for that target. Never add `--yes` on your own, and never pipe text into a confirmation (pls refuses it). Smoke tests after a stg release run with `--release <R>` under that release's G4.
++3. **`pls apply` / `pls bootstrap` / `pls migrate`, and `pls test` outside dev, need the person:** they run the command in their terminal, or, on dev only, they tell you to add `--yes` for that target (`pls` refuses `--yes` outside dev). Never add `--yes` on your own, and never pipe text into a confirmation (pls refuses it). Smoke tests after a stg release run with `--release <R>` under that release's G4.
+ 4. **No keys, secrets or business data in git or chat.**
+    - Keys live in environment variables or in key files under `.pls/`.
+    - Test credentials live in `tests/seed/`, which is gitignored.

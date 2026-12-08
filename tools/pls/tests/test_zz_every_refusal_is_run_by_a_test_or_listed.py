@@ -20,6 +20,7 @@ skipped test is the one that counts.
     python -m unittest discover -s tools/pls/tests -v
 """
 import ast
+import os
 import re
 import sys
 import unittest
@@ -40,12 +41,15 @@ def _start_recording() -> bool:
     mon = getattr(sys, "monitoring", None)
     if mon is None or mon.get_tool(mon.COVERAGE_ID) is not None:
         return False
-    pls_dir = str(PLS_DIR)
+    split, norm = os.path.split, os.path.normcase   # bound now: a test that patches os.name must not change them
+    pls_dir = norm(str(PLS_DIR))
 
     def on_line(code, line):
-        path = Path(code.co_filename)
-        if str(path.parent) == pls_dir:
-            LINES_RUN.add((path.name, line))
+        # strings only: this runs for every line of the suite, also inside a test that patches os.name, where
+        # pathlib.Path() would build the other OS's path class and raise (Python 3.12 on Linux)
+        folder, name = split(code.co_filename)
+        if norm(folder) == pls_dir:
+            LINES_RUN.add((name, line))
         return mon.DISABLE                        # one report per line is enough
 
     mon.use_tool_id(mon.COVERAGE_ID, "pls-refusal-lines")

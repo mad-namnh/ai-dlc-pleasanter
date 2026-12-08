@@ -59,7 +59,7 @@ def designs(root: Path, ids: list[str]) -> tuple[dict[str, dict], datetime | Non
             if bound is None:
                 out.append(_f(did, f"its G2 approval ({g['at']}) holds no content digest of the DES — approve it again "
                                    "at G2, so the build is compared with the design the approver saw"))
-            elif bound != GT.des_digest(root, did):
+            elif not GT.des_matches(root, did, bound):
                 out.append(_f(did, f"{path.name} changed since its G2 approval ({g['at']}) — an edited design needs a "
                                    "new G2 before the build is compared with it"))
         found[did] = fm

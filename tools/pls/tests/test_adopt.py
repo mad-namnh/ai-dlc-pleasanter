@@ -120,6 +120,20 @@ class CliTest(unittest.TestCase):
                      "var token = 'Bearer ' + x + 'abcdefghijklmn'", "password: 'short'"):
             self.assertFalse(hit(body), body)                                  # false alarm seen on a brownfield trial app
 
+    def test_secret_detector_skips_key_names_that_name_a_credential(self):
+        rx = pls.SECRET_RES["assigned-secret"]
+
+        def hit(body):
+            return bool(rx.search(json.dumps({"Body": body}, ensure_ascii=False)))     # as adopt and lint see it
+        for body in ("PLEASANTER_API_KEY: 'pleasanterApiKey',", 'STAFFBOARD_API_TOKEN: "staffboardApiToken",',
+                     "PLAYBOARD_BFF_API_KEY: 'playboardBffApiKey'", "DB_PASSWORD = 'dbPasswordSetting'",
+                     "client_secret: 'oauth_client_secret'"):
+            self.assertFalse(hit(body), body)                                  # a map of config keys, not a credential
+        for body in ("PLEASANTER_API_KEY: 'pleasanterApiKey1'", "API_KEY: 'tokenAbcdef12345678'",
+                     "STAFFBOARD_API_TOKEN: 'abcdefghijklmnopq'", "secret: 'pleasanter-api-key-x'",
+                     'apiKey: "apiKeyAbc+/=defghij"'):
+            self.assertTrue(hit(body), body)                                   # digit, no credential word, or other chars
+
     def test_second_environment_registers_the_id_only_and_bootstrap_skips_it(self):
         self.add_old_site()
         self.assertEqual(pls.main(["adopt", "--env", "dev", "--site", str(OLD), "--name", "anken"]), 0)

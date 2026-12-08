@@ -7,10 +7,12 @@ import json
 import shutil
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pls  # noqa: E402
+from person_at_terminal import types_the_confirmation  # noqa: E402
 import pls_gate as GT  # noqa: E402
 import test_gate as TG  # noqa: E402
 import test_http as TH  # noqa: E402
@@ -18,6 +20,9 @@ import test_apply_recovery_and_readback as TR  # noqa: E402
 import test_migrate_over_http as TM  # noqa: E402
 
 
+# these tests check the G4 record; that records are committed and pushed is checked by
+# test_stg_writes_need_gate_records_on_the_shared_remote.py against a real repository and remote
+@mock.patch("pls_records_shared.problem", new=lambda root: None)
 class GuardReadAgainTest(unittest.TestCase):
     setUp = TH.HttpTest.setUp
     tearDown = TH.HttpTest.tearDown
@@ -78,6 +83,7 @@ class GuardReadAgainTest(unittest.TestCase):
         self.assertIn("stopped before x2", out)
         self.assertNotIn("uncertain", json.loads((self.r / "releases/B-1/bootstrap.json").read_text(encoding="utf-8")))
 
+    @types_the_confirmation          # stg: the person types the id; --yes is for dev only
     def test_a_stg_bootstrap_stops_when_its_g4_record_disappears(self):
         TG.StgWriteTest.stg(self)
         d = self.r / "releases/B-1"
@@ -90,7 +96,7 @@ class GuardReadAgainTest(unittest.TestCase):
                                                       "steps": steps, "status": "planned"}), encoding="utf-8")
         GT.record(self.r, "G4", "approved", "Nam", "G4 approved", [], ["B-1"], "2026-11-08")
         self.after_first("/createsite", lambda: [f.unlink() for f in (self.r / "gates").glob("*G4*.json")])
-        code, out = self.run_quiet("bootstrap", "B-1", "--yes")
+        code, out = self.run_quiet("bootstrap", "B-1")
         self.assertEqual((code, len(self.creates())), (1, 1))
         self.assertIn("stopped before x2", out)
 
@@ -194,18 +200,21 @@ class GuardReadAgainTest(unittest.TestCase):
         p.write_text(json.dumps(plan), encoding="utf-8")
         GT.record(self.r, "G4", "approved", "Nam", "G4 approved", [], ["R-20261108-01"], "2026-11-08")
 
+    @types_the_confirmation          # stg: the person types the id; --yes is for dev only
     def test_a_stg_migrate_runs_every_migration_under_its_g4(self):
         self.stg_two_migrations()
-        code, out = self.run_quiet("migrate", "R-20261108-01", "--yes")
+        code, out = self.run_quiet("migrate", "R-20261108-01")
         self.assertEqual((code, len(self.upserts())), (0, 2), out)               # recording runs keeps G4 valid
 
+    @types_the_confirmation          # stg: the person types the id; --yes is for dev only
     def test_a_stg_migrate_stops_when_its_g4_record_disappears(self):
         self.stg_two_migrations()
         self.after_first("/bulkupsert", lambda: [f.unlink() for f in (self.r / "gates").glob("*G4*.json")])
-        code, out = self.run_quiet("migrate", "R-20261108-01", "--yes")
+        code, out = self.run_quiet("migrate", "R-20261108-01")
         self.assertEqual((code, len(self.upserts())), (1, 1))
         self.assertIn("stopped before migrations/m2", out)
 
+    @types_the_confirmation          # stg: the person types the id; --yes is for dev only
     def test_a_stg_bootstrap_with_its_g4_creates_every_site(self):
         TG.StgWriteTest.stg(self)
         d = self.r / "releases/B-1"
@@ -217,7 +226,7 @@ class GuardReadAgainTest(unittest.TestCase):
         (d / "bootstrap.json").write_text(json.dumps({"release": "B-1", "env": "stg", "parent_id": TH.FOLDER,
                                                       "steps": steps, "status": "planned"}), encoding="utf-8")
         GT.record(self.r, "G4", "approved", "Nam", "G4 approved", [], ["B-1"], "2026-11-08")
-        code, out = self.run_quiet("bootstrap", "B-1", "--yes")
+        code, out = self.run_quiet("bootstrap", "B-1")
         self.assertEqual((code, len(self.creates())), (0, 2), out)
 
 
