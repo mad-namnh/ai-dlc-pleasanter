@@ -5,7 +5,9 @@ never a branch. How to upgrade a project and how a hotfix is made: `docs/setup.m
 
 Each entry: what changes for a project, and what a project must do after `pls skills sync`.
 
-## Unreleased
+## v0.3.3 — 2026-12-08
+
+Fixes found on the first change request of the trial (takeover of an existing app, dev only). No skill changes.
 
 - **L-SEC-01 no longer flags key-name maps:** a quoted literal made of letters and `_` only that itself names a
   credential (`PLEASANTER_API_KEY: 'pleasanterApiKey'`) is a key name, not a key, and is no longer reported or refused
