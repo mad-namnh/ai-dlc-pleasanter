@@ -1,0 +1,55 @@
+Reason: Nam, 2026-12-25: "đổi rule một chút: mỗi khi bạn push cần confirm tôi, tôi đồng ý, bạn mới được làm, không phá
+rule, bởi vì tôi không muốn tự chạy lệnh". The agent runs git push itself, after a yes for that one push. Pushes that
+name main, forced pushes, deletions of remote refs, --all, --mirror and a push without a named ref stay denied.
+Protected paths (docs/agent-rules.md, stop point 3): Nam applies this patch.
+
+diff --git a/.claude/settings.json b/.claude/settings.json
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -1,9 +1,21 @@
+ {
+   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+   "permissions": {
++    "ask": [
++      "Bash(git push *)"
++    ],
+     "deny": [
+       "Bash(git push)",
+-      "Bash(git push *)",
++      "Bash(git push *main*)",
++      "Bash(git push *--force*)",
++      "Bash(git push -f*)",
++      "Bash(git push * -f*)",
++      "Bash(git push * +*)",
++      "Bash(git push *--delete*)",
++      "Bash(git push * -d *)",
++      "Bash(git push * :*)",
++      "Bash(git push *--all*)",
++      "Bash(git push *--mirror*)",
+       "Bash(git -C *)",
+       "Bash(git -c *)",
+       "Edit(/.claude/settings.json)",
+diff --git a/docs/agent-rules.md b/docs/agent-rules.md
+--- a/docs/agent-rules.md
++++ b/docs/agent-rules.md
+@@ -20,7 +20,7 @@
+ 1. accepting an ADR, or changing an ADR's Decision section or Status line;
+ 2. weakening or bypassing an invariant (I1–I9), a guard (`assert_writable`), a gate, `allow_write`, `side_effects`, a role or an approver rule (EV-01);
+ 3. a change to a protected path: `.claude/settings.json`, `.claude/settings.local.json`, `.claude/agents/**`, `.claude/skills/**`, `.pls/**`, `docs/agent-rules.md`, `docs/review-criteria.md`, `evals/**/expected.md`, `templates/project/CLAUDE.md`, the Mandatory section of `CLAUDE.md`;
+-4. any `git push`, and any commit on `main`;
++4. any `git push` — the agent may run it only after Nam said yes to that one push (branch or tag, remote and commits named in the question); never a push to `main`, a forced push or the deletion of a remote ref — and any commit on `main`;
+ 5. any write to a Pleasanter environment; any `--yes` whose target Nam has not named (EV-10);
+ 6. real customer data, or a copy of a project taken over from a customer;
+ 7. deleting or relaxing a test (EV-02);
+diff --git a/.claude/skills/pls-x-dev-orchestrator/SKILL.md b/.claude/skills/pls-x-dev-orchestrator/SKILL.md
+--- a/.claude/skills/pls-x-dev-orchestrator/SKILL.md
++++ b/.claude/skills/pls-x-dev-orchestrator/SKILL.md
+@@ -43,7 +43,7 @@
+    - Save the report once: `plans/<date>-<slug>/review.md`.
+ 9. **Evals** when a skill's text or an evaluation contract changes, or the task asks for it: one `pls-x-eval-case-runner` per run, k runs per case as `evals/README.md` sets (ADR-0030: k = 3 for P1, P2 and lifecycle; earlier runs' folders held apart; a run that opened a forbidden path is void), asking Nam before a batch and for every baseline or selection batch; then grade each output against `expected.md` yourself and write `evals/results/<skill>/<date>.md` with the model, the skill version, each run's arm, grade and cost, and `x / k`. Never report a result that was not produced.
+ 10. **Documents in the same commit**: the ADR, `docs/architecture.md`, the skill text and its version in `skills/README.md`, the project template, `HANDOFF.md` — whatever the change touches.
+-11. **Local commit**, as `HANDOFF.md` says: on `brownfield-adr`, explicit paths (never `git add -A`), one item per commit, conventional message without AI references, both suites green first. Never on `main`; never push, reset, clean or rewrite history; never while a decision of Nam's is pending.
++11. **Local commit**, as `HANDOFF.md` says: on `brownfield-adr`, explicit paths (never `git add -A`), one item per commit, conventional message without AI references, both suites green first. Never on `main`; push only after Nam said yes to that one push (agent-rules, stop point 4); never reset, clean or rewrite history; never while a decision of Nam's is pending.
+ 12. **Report** to Nam in Vietnamese from `references/report.md`. Every claim has its evidence; what was not verified is said so (EV-07).
+ 
+ ## When to stop

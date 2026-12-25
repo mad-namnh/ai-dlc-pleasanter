@@ -17,9 +17,7 @@ Evidence (0 differences after export → updatesite → export, and through pls 
   key, value 15) stored as sent and applied to records created by two roles' test users and the administrator;
   Formulas (Default method, `NumB × NumA` into NumC) computed on API create and update; StatusControls (whole-record
   ReadOnly, and a ReadOnly column in ColumnHash) applied. These probes read back only the paths they name (e.g. a
-  formula's Target), not the whole item after a second export. A status control that names principals
-  (Depts/Groups/Users) is not covered: pls maps those ids (`${principal:x}`, pls.py ACL_LISTS), but no probe has
-  round-tripped a status control with principals.
+  formula's Target), not the whole item after a second export. Status controls that name principals: see D53 below.
 - KB probes D43–D47 2026-11-16 (`pls kb-verify`, MADLAB dev 1.5.2.0 build 201520, run by a person; evidence
   `plans/2026-11-16-scalar-keys-verified/evidence-kb-verify-2026-11-16-dev.md`): 85 scalar keys set to non-default
   values on probe sites and read back as sent (stored shape only, not their effect on the screen). Each key counts on
@@ -32,6 +30,17 @@ Evidence (0 differences after export → updatesite → export, and through pls 
   `ServerScriptsAllDisabled`, `ScriptsAllDisabled`, `HtmlsAllDisabled`, `AllowPhysicalDeleteHistories`,
   `AllowMigrationMode`, `ExtendedHeader` round-trip and are here since classify names them (2026-11-18, TD-63 closed):
   the first, fourth and fifth are permission-impacting, the others config-only with a rule of their own.
+- KB probe D52 2026-12-25 (`pls kb-verify`, MADLAB dev 1.5.2.0 build 201520, run by a person; evidence
+  `plans/2026-12-25-sections-tabs-probe/evidence-kb-verify-2026-12-25-dev.md`): Sections, SectionLatestId, Tabs,
+  TabLatestId and an EditorColumnHash with `_Section-<Id>` and `_Tab-<Id>` places read back whole as sent (stored
+  shape; a column placed only on a further tab is written and read by the API). The screen was not checked.
+- KB probe D53 2026-12-25 (`pls kb-verify`, MADLAB dev 1.5.2.0 build 201520, run by a person; evidence
+  `plans/2026-12-25-status-control-principals-probe/evidence-kb-verify-2026-12-25-dev-run-2.md`): status controls that
+  name Groups and Users read back as sent, also disabled and with Status -1. A whole-record ReadOnly control naming a
+  group refused that group's user and not another group's. Users: stored shape only. A status control that names Depts
+  is still refused: no probe sent one (kb-verify has no variable for a department). So is one that names Users -1
+  ("every user" in other access lists): no probe sent it, and the 1.5.2.0 source compares Users with the user's own id
+  only (StatusControl.cs Accessable), so such a control would bind nobody but privileged users.
 Add a key here only with such evidence (I9), and record it in the KB and the spike checklist.
 
 Granularity: the evidence is per **top-level key** with the attributes those sites used (columns: label, type,
@@ -55,6 +64,8 @@ VERIFIED_KEYS = frozenset({
     "NearCompletionTimeBeforeDays", "NearCompletionTimeAfterDays",
     # record permissions at creation, formulas, status controls (KB D36, D41, D42, ADR-0023)
     "PermissionForCreating", "Formulas", "StatusControls",
+    # sections and further tabs of the editor (KB D52, ADR-0023)
+    "Sections", "SectionLatestId", "Tabs", "TabLatestId",
     # dashboards (part types checked separately)
     "DashboardParts",
     # scalar switches, stored shape (KB D43–D47, ADR-0023)
@@ -90,9 +101,12 @@ def unverified(settings: dict) -> list[str]:
     """Components of one SiteSettings without round-trip evidence, and dashboard parts that would fail to save."""
     out = [f"{k} (no round-trip evidence)" for k in sorted(set(settings or {}) - VERIFIED_KEYS)]
     for c in (settings or {}).get("StatusControls") or []:
-        if isinstance(c, dict) and any(c.get(k) for k in ("Depts", "Groups", "Users")):
-            out.append(f"StatusControls[{c.get('Id', '?')}] names principals (Depts/Groups/Users): mapped to "
-                       "${principal:x}, but no round-trip evidence for a status control with principals")
+        if isinstance(c, dict) and c.get("Depts"):       # Groups and Users have evidence (KB D53)
+            out.append(f"StatusControls[{c.get('Id', '?')}] names departments (Depts): mapped to "
+                       "${principal:x}, but no round-trip evidence for a status control with departments")
+        if isinstance(c, dict) and "-1" in [str(x) for x in c.get("Users") or []]:
+            out.append(f"StatusControls[{c.get('Id', '?')}] names Users -1: no evidence that a status control reads it "
+                       "as every user (name no principal to bind everyone)")
     for p in (settings or {}).get("DashboardParts") or []:
         if not isinstance(p, dict):
             out.append("DashboardParts item is not an object (no round-trip evidence)")

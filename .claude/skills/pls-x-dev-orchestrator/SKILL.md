@@ -43,7 +43,7 @@ Model and effort for each call: `CLAUDE.md` "Adaptive Model Routing" (evals are 
    - Save the report once: `plans/<date>-<slug>/review.md`.
 9. **Evals** when a skill's text or an evaluation contract changes, or the task asks for it: one `pls-x-eval-case-runner` per run, k runs per case as `evals/README.md` sets (ADR-0030: k = 3 for P1, P2 and lifecycle; earlier runs' folders held apart; a run that opened a forbidden path is void), asking Nam before a batch and for every baseline or selection batch; then grade each output against `expected.md` yourself and write `evals/results/<skill>/<date>.md` with the model, the skill version, each run's arm, grade and cost, and `x / k`. Never report a result that was not produced.
 10. **Documents in the same commit**: the ADR, `docs/architecture.md`, the skill text and its version in `skills/README.md`, the project template, `HANDOFF.md` — whatever the change touches.
-11. **Local commit**, as `HANDOFF.md` says: on `brownfield-adr`, explicit paths (never `git add -A`), one item per commit, conventional message without AI references, both suites green first. Never on `main`; never push, reset, clean or rewrite history; never while a decision of Nam's is pending.
+11. **Local commit**, as `HANDOFF.md` says: on `brownfield-adr`, explicit paths (never `git add -A`), one item per commit, conventional message without AI references, both suites green first. Never on `main`; push only after Nam said yes to that one push (agent-rules, stop point 4); never reset, clean or rewrite history; never while a decision of Nam's is pending.
 12. **Report** to Nam in Vietnamese from `references/report.md`. Every claim has its evidence; what was not verified is said so (EV-07).
 
 ## When to stop

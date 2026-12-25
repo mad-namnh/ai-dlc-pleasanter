@@ -1,0 +1,195 @@
+{
+  "entry": "D53",
+  "title": "A status control naming Groups / Users is stored as sent and applies only to the named group; a disabled one does not apply",
+  "source": "Pleasanter_1.5.2.0 Libraries/Settings/StatusControl.cs (GetRecordingData, Accessable), Models/Issues/IssueModel.cs l.3627-3652 (SetByStatusControls), Models/Results/ResultModel.cs l.3309, read 2026-12-25",
+  "site": {
+    "ReferenceType": "Issues",
+    "SiteSettings": {
+      "Columns": [
+        {
+          "ColumnName": "Status",
+          "ChoicesText": "100,未処理,未,status-inprogress\n900,完了,完,status-closed"
+        },
+        {
+          "ColumnName": "ClassA",
+          "LabelText": "zz分類A"
+        }
+      ],
+      "EditorColumnHash": {
+        "General": [
+          "IssueId",
+          "Title",
+          "Status",
+          "StartTime",
+          "CompletionTime",
+          "ClassA"
+        ]
+      },
+      "StatusControls": [
+        {
+          "Id": 1,
+          "Name": "zz read-only for one group",
+          "Status": 100,
+          "ReadOnly": true,
+          "Groups": [
+            "$group_promo"
+          ]
+        },
+        {
+          "Id": 2,
+          "Name": "zz disabled",
+          "Status": -1,
+          "ReadOnly": true,
+          "ColumnHash": {
+            "ClassA": "ReadOnly"
+          },
+          "View": {
+            "Id": 0,
+            "ColumnFilterHash": {
+              "Status": "[\"100\"]"
+            }
+          },
+          "Groups": [
+            "$group_accounting",
+            "$group_promo"
+          ],
+          "Users": [
+            "$admin_uid"
+          ],
+          "Disabled": true
+        },
+        {
+          "Id": 3,
+          "Name": "zz disabled without a view",
+          "Status": -1,
+          "ReadOnly": true,
+          "Groups": [
+            "$group_accounting"
+          ],
+          "Disabled": true
+        }
+      ]
+    }
+  },
+  "roles": {
+    "promo": 5,
+    "accounting": 5
+  },
+  "expect_stored": {
+    "StatusControls[Id=1].Status": 100,
+    "StatusControls[Id=1].ReadOnly": true,
+    "StatusControls[Id=1].Groups": [
+      "$group_promo"
+    ],
+    "StatusControls[Id=2].Status": -1,
+    "StatusControls[Id=2].ReadOnly": true,
+    "StatusControls[Id=2].Disabled": true,
+    "StatusControls[Id=2].ColumnHash": {
+      "ClassA": "ReadOnly"
+    },
+    "StatusControls[Id=2].View.ColumnFilterHash": {
+      "Status": "[\"100\"]"
+    },
+    "StatusControls[Id=2].Groups": [
+      "$group_accounting",
+      "$group_promo"
+    ],
+    "StatusControls[Id=2].Users": [
+      "$admin_uid"
+    ],
+    "StatusControls[Id=3].Disabled": true,
+    "StatusControls[Id=3].Groups": [
+      "$group_accounting"
+    ]
+  },
+  "tests": [
+    {
+      "id": "D53",
+      "steps": [
+        {
+          "op": "create",
+          "save": "r",
+          "data": {
+            "Title": "kbprobe D53",
+            "StartTime": "$lastweek",
+            "CompletionTime": "$tomorrow",
+            "Status": 900
+          }
+        },
+        {
+          "op": "get",
+          "record": "$r",
+          "expect": {
+            "Status": 900
+          }
+        },
+        {
+          "op": "update",
+          "as_key": "accounting",
+          "record": "$r",
+          "data": {
+            "Status": 100
+          }
+        },
+        {
+          "op": "get",
+          "record": "$r",
+          "expect": {
+            "Status": 100
+          }
+        },
+        {
+          "op": "update",
+          "as_key": "accounting",
+          "record": "$r",
+          "data": {
+            "Title": "kbprobe D53 accounting"
+          }
+        },
+        {
+          "op": "update",
+          "as_key": "promo",
+          "record": "$r",
+          "data": {
+            "Title": "kbprobe D53 promo refused"
+          },
+          "expectHttp": 403
+        },
+        {
+          "op": "get",
+          "record": "$r",
+          "expect": {
+            "Title": "kbprobe D53 accounting"
+          }
+        },
+        {
+          "op": "update",
+          "as_key": "promo",
+          "record": "$r",
+          "data": {
+            "Status": 900
+          }
+        },
+        {
+          "op": "update",
+          "as_key": "promo",
+          "record": "$r",
+          "data": {
+            "Title": "kbprobe D53 promo in 900"
+          }
+        },
+        {
+          "op": "get",
+          "record": "$r",
+          "expect": {
+            "Status": 900,
+            "Title": "kbprobe D53 promo in 900"
+          }
+        }
+      ]
+    }
+  ],
+  "teardown": {
+    "SiteSettings": {}
+  }
+}
