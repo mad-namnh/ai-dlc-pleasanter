@@ -53,6 +53,14 @@ class PureTest(unittest.TestCase):
         self.assertEqual(SC.unverified({k: "x" for k in held_back}),
                          [f"{k} (no round-trip evidence)" for k in held_back])
 
+    def test_editor_sections_and_tabs_have_evidence(self):
+        """KB probe D52 passed on dev 1.5.2.0 (2026-12-25): every settings key it expects stored was read back whole."""
+        probe = json.loads((Path(__file__).resolve().parents[3] / "skills/pls-kb-pleasanter/references/probes"
+                            / "D52-editor-sections-and-tabs.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(probe["expect_stored"]),
+                         ["EditorColumnHash", "SectionLatestId", "Sections", "TabLatestId", "Tabs"])
+        self.assertEqual(SC.unverified(probe["expect_stored"]), [])
+
     def test_a_status_control_naming_principals_stays_unverified(self):
         """Principal ids differ per environment and pls maps none of them inside status controls."""
         for k in ("Depts", "Groups", "Users"):

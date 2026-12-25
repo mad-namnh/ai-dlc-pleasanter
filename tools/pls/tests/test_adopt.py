@@ -56,7 +56,8 @@ class CliTest(unittest.TestCase):
                                          {"ColumnName": "NumA", "LabelText": "金額"}],
                              "EditorColumnHash": {"General": ["IssueId", "ClassA", "NumA", "DateB"]},
                              "Links": [{"ColumnName": "ClassA", "SiteId": 4242}],
-                             "Tabs": [{"Id": 1, "LabelText": "詳細"}],
+                             "Tabs": [{"Id": 1, "LabelText": "詳細"}],                  # round-trip evidence (KB D52)
+                             "PermissionForUpdating": {"Group": 4},                    # none
                              "ServerScripts": [{"Id": 1, "Name": "calc", "BeforeUpdate": True, "Body": "var x = 1;"}]}}
 
     def test_adopt_is_read_only_and_gives_a_drift_baseline(self):
@@ -77,7 +78,8 @@ class CliTest(unittest.TestCase):
         self.assertEqual(sorted(ledger), ["ClassA", "DateB", "NumA"])                   # editor-only slot too
         self.assertEqual({v["zone"] for v in ledger.values()}, {"customer"})
         report = next((self.r / "ops/adopt").glob("*-dev-anken.md")).read_text(encoding="utf-8")
-        self.assertIn("Tabs (no round-trip evidence)", report)
+        self.assertIn("PermissionForUpdating (no round-trip evidence)", report)
+        self.assertNotIn("Tabs (no round-trip evidence)", report)
         self.assertIn("- 4242", report)                                                 # unmanaged reference
         self.assertIn("Group,42,31", report)
         self.assertIn("- calc", report)

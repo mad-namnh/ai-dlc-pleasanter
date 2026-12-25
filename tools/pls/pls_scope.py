@@ -32,6 +32,10 @@ Evidence (0 differences after export → updatesite → export, and through pls 
   `ServerScriptsAllDisabled`, `ScriptsAllDisabled`, `HtmlsAllDisabled`, `AllowPhysicalDeleteHistories`,
   `AllowMigrationMode`, `ExtendedHeader` round-trip and are here since classify names them (2026-11-18, TD-63 closed):
   the first, fourth and fifth are permission-impacting, the others config-only with a rule of their own.
+- KB probe D52 2026-12-25 (`pls kb-verify`, MADLAB dev 1.5.2.0 build 201520, run by a person; evidence
+  `plans/2026-12-25-sections-tabs-probe/evidence-kb-verify-2026-12-25-dev.md`): Sections, SectionLatestId, Tabs,
+  TabLatestId and an EditorColumnHash with `_Section-<Id>` and `_Tab-<Id>` places read back whole as sent (stored
+  shape; a column placed only on a further tab is written and read by the API). The screen was not checked.
 Add a key here only with such evidence (I9), and record it in the KB and the spike checklist.
 
 Granularity: the evidence is per **top-level key** with the attributes those sites used (columns: label, type,
@@ -55,6 +59,8 @@ VERIFIED_KEYS = frozenset({
     "NearCompletionTimeBeforeDays", "NearCompletionTimeAfterDays",
     # record permissions at creation, formulas, status controls (KB D36, D41, D42, ADR-0023)
     "PermissionForCreating", "Formulas", "StatusControls",
+    # sections and further tabs of the editor (KB D52, ADR-0023)
+    "Sections", "SectionLatestId", "Tabs", "TabLatestId",
     # dashboards (part types checked separately)
     "DashboardParts",
     # scalar switches, stored shape (KB D43–D47, ADR-0023)

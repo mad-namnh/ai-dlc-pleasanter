@@ -5,6 +5,13 @@ never a branch. How to upgrade a project and how a hotfix is made: `docs/setup.m
 
 Each entry: what changes for a project, and what a project must do after `pls skills sync`.
 
+## Unreleased
+
+- **Sites with editor sections or further tabs can be released:** `Sections`, `SectionLatestId`, `Tabs` and `TabLatestId`
+  have round-trip evidence (KB D52, Pleasanter 1.5.2.0), so `pls scope` and `release-plan` no longer refuse them. After
+  upgrading: nothing to do; an `--accept-unverified` record that named only these keys is no longer needed.
+  Skills: knowledge base 0.38.
+
 ## v0.3.3 — 2026-12-08
 
 Fixes found on the first change request of the trial (takeover of an existing app, dev only). No skill changes.

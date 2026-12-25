@@ -711,10 +711,21 @@
       "note": "Verified for a Processes upsert only (rename, add, a column setting kept); the other lists, StatusControls and the Delete flag were not checked."
     },
     "D52": {
-      "verified_on": [],
+      "verified_on": [
+        "1.5.2"
+      ],
       "probes": [
         "D52-editor-sections-and-tabs"
-      ]
+      ],
+      "probe_runs": [
+        {
+          "version": "1.5.2",
+          "date": "2026-12-25",
+          "env": "MADLAB dev",
+          "result": "pass"
+        }
+      ],
+      "note": "Stored shape plus one API check: Sections, SectionLatestId, Tabs, TabLatestId and EditorColumnHash read back whole as sent; a column placed only on a further tab was written and read by the API, a column on no list was null / absent. The screen, Hide and an absent Expand were not checked."
     }
   }
 }
