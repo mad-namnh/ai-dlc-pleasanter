@@ -17,7 +17,7 @@ Only non-default attributes are stored, keyed by `ColumnName` (`ClassA`…, `Num
 | `EditorFormat` | `"Ymdhm"` (date-time) |
 | `Unit`, `Description` | free text |
 
-Editor layout: `EditorColumnHash.General` (ordered list). Grid: `GridColumns`. Filters shown on the grid: `FilterColumns`.
+Editor layout: `EditorColumnHash.General` (ordered list). Sections and further tabs (**source-derived, not verified**, D52): `Sections[]` `{Id, LabelText, AllowExpand, Expand}` with `SectionLatestId`, placed in a list as `_Section-<Id>`; `Tabs[]` `{Id, LabelText}` with `TabLatestId`, the tab's columns in `EditorColumnHash["_Tab-<Id>"]`. Grid: `GridColumns`. Filters shown on the grid: `FilterColumns`.
 
 ## Processes (`SiteSettings.Processes[]`)
 

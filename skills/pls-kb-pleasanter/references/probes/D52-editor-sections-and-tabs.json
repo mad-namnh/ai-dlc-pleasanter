@@ -1,0 +1,155 @@
+{
+  "entry": "D52",
+  "title": "Sections and tabs of the editor (Sections, SectionLatestId, Tabs, TabLatestId and their places in EditorColumnHash) are stored as sent; a column placed only on a further tab is written and read by the API",
+  "source": "Pleasanter_1.5.2.0 Libraries/Settings/Section.cs, Tab.cs (GetRecordingData) and SiteSettings.cs l.859-896 (RecordingData), l.1957-1970 (UpdateEditorColumns), l.2664-2676 (GetEditorColumnNames), l.2801-2856, l.5140-5155, read 2026-12-25",
+  "site": {
+    "ReferenceType": "Results",
+    "SiteSettings": {
+      "Columns": [
+        {
+          "ColumnName": "ClassA",
+          "LabelText": "zz分類A"
+        },
+        {
+          "ColumnName": "ClassB",
+          "LabelText": "zz分類B"
+        },
+        {
+          "ColumnName": "ClassC",
+          "LabelText": "zz分類C"
+        },
+        {
+          "ColumnName": "NumA",
+          "LabelText": "zz数値A"
+        }
+      ],
+      "EditorColumnHash": {
+        "General": [
+          "ResultId",
+          "Title",
+          "_Section-2",
+          "ClassA",
+          "_Section-1",
+          "NumA"
+        ],
+        "_Tab-1": [
+          "_Section-3",
+          "ClassB"
+        ],
+        "_Tab-3": [
+          "Body"
+        ]
+      },
+      "SectionLatestId": 5,
+      "Sections": [
+        {
+          "Id": 2,
+          "LabelText": "zz見出し2",
+          "AllowExpand": true,
+          "Expand": false
+        },
+        {
+          "Id": 1,
+          "LabelText": "zz見出し1",
+          "AllowExpand": false,
+          "Expand": true
+        },
+        {
+          "Id": 3,
+          "LabelText": "zz見出し3",
+          "AllowExpand": true,
+          "Expand": true
+        }
+      ],
+      "TabLatestId": 4,
+      "Tabs": [
+        {
+          "Id": 3,
+          "LabelText": "zzタブ3"
+        },
+        {
+          "Id": 1,
+          "LabelText": "zzタブ1"
+        }
+      ]
+    }
+  },
+  "expect_save": 200,
+  "expect_stored": {
+    "Sections": [
+      {
+        "Id": 2,
+        "LabelText": "zz見出し2",
+        "AllowExpand": true,
+        "Expand": false
+      },
+      {
+        "Id": 1,
+        "LabelText": "zz見出し1",
+        "AllowExpand": false,
+        "Expand": true
+      },
+      {
+        "Id": 3,
+        "LabelText": "zz見出し3",
+        "AllowExpand": true,
+        "Expand": true
+      }
+    ],
+    "SectionLatestId": 5,
+    "Tabs": [
+      {
+        "Id": 3,
+        "LabelText": "zzタブ3"
+      },
+      {
+        "Id": 1,
+        "LabelText": "zzタブ1"
+      }
+    ],
+    "TabLatestId": 4,
+    "EditorColumnHash": {
+      "General": [
+        "ResultId",
+        "Title",
+        "_Section-2",
+        "ClassA",
+        "_Section-1",
+        "NumA"
+      ],
+      "_Tab-1": [
+        "_Section-3",
+        "ClassB"
+      ],
+      "_Tab-3": [
+        "Body"
+      ]
+    }
+  },
+  "tests": [
+    {
+      "id": "D52",
+      "steps": [
+        {
+          "op": "create",
+          "save": "r",
+          "data": {
+            "Title": "kbprobe D52",
+            "ClassHash": {
+              "ClassB": "zz-tab",
+              "ClassC": "zz-none"
+            }
+          }
+        },
+        {
+          "op": "get",
+          "record": "$r",
+          "expect": {
+            "ClassHash.ClassB": "zz-tab",
+            "ClassHash.ClassC": null
+          }
+        }
+      ]
+    }
+  ]
+}

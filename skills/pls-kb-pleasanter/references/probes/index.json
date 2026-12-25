@@ -709,6 +709,12 @@
         }
       ],
       "note": "Verified for a Processes upsert only (rename, add, a column setting kept); the other lists, StatusControls and the Delete flag were not checked."
+    },
+    "D52": {
+      "verified_on": [],
+      "probes": [
+        "D52-editor-sections-and-tabs"
+      ]
     }
   }
 }
