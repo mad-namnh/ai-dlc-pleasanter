@@ -9,3 +9,4 @@
 2026-12-25 | first full-suite run stopped by the Orchestrator to fix L1 / L2; it gives no result
 2026-12-25 | pls-kb-curator resumed: D53 names the Users -1 exception | subagent calls 3/6
 2026-12-25 | committed after Python 3.12, Python 3.10 and node suites on the final tree (run in parallel); next: release line v0.3.4, local tag; push is Nam's
+2026-12-25 | release line v0.3.4 (README, CHANGELOG, HANDOFF); tag set locally after the suites on that tree
