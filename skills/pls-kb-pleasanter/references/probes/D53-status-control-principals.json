@@ -112,7 +112,23 @@
           "data": {
             "Title": "kbprobe D53",
             "StartTime": "$lastweek",
-            "CompletionTime": "$tomorrow"
+            "CompletionTime": "$tomorrow",
+            "Status": 900
+          }
+        },
+        {
+          "op": "get",
+          "record": "$r",
+          "expect": {
+            "Status": 900
+          }
+        },
+        {
+          "op": "update",
+          "as_key": "accounting",
+          "record": "$r",
+          "data": {
+            "Status": 100
           }
         },
         {
