@@ -20,7 +20,7 @@ At a stop point: stop, keep the work as it is, write the reason into the task lo
 1. accepting an ADR, or changing an ADR's Decision section or Status line;
 2. weakening or bypassing an invariant (I1–I9), a guard (`assert_writable`), a gate, `allow_write`, `side_effects`, a role or an approver rule (EV-01);
 3. a change to a protected path: `.claude/settings.json`, `.claude/settings.local.json`, `.claude/agents/**`, `.claude/skills/**`, `.pls/**`, `docs/agent-rules.md`, `docs/review-criteria.md`, `evals/**/expected.md`, `templates/project/CLAUDE.md`, the Mandatory section of `CLAUDE.md`;
-4. any `git push`, and any commit on `main`;
+4. any `git push` — the agent may run it only after Nam said yes to that one push (branch or tag, remote and commits named in the question); never a push to `main`, a forced push or the deletion of a remote ref — and any commit on `main`;
 5. any write to a Pleasanter environment; any `--yes` whose target Nam has not named (EV-10);
 6. real customer data, or a copy of a project taken over from a customer;
 7. deleting or relaxing a test (EV-02);
