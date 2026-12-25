@@ -9,3 +9,4 @@
 2026-12-25 | decision: the administrator creates in 900, accounting (not named) moves the record to 100, the rest unchanged; entry stays unverified until the rerun
 2026-12-25 | pls-kb-curator (inherit): probe steps, D53 row, schema row; pls-x-reviewer (sonnet, medium): accept with fixes, 3 Low, all fixed in wording | subagent calls 5/6, review rounds 2/2
 2026-12-25 | committed after both suites on the final tree (no Python file changed, 3.10 not run); open: Nam reruns pls kb-verify --env dev, then pls_scope.py
+2026-12-25 | Nam reran kb-verify: D53 pass (evidence run 2). Closed; the scope change is its own task: plans/2026-12-25-status-control-principals-scope/

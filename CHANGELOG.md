@@ -10,7 +10,13 @@ Each entry: what changes for a project, and what a project must do after `pls sk
 - **Sites with editor sections or further tabs can be released:** `Sections`, `SectionLatestId`, `Tabs` and `TabLatestId`
   have round-trip evidence (KB D52, Pleasanter 1.5.2.0), so `pls scope` and `release-plan` no longer refuse them. After
   upgrading: nothing to do; an `--accept-unverified` record that named only these keys is no longer needed.
-  Skills: knowledge base 0.38.
+- **Sites with a status control that names groups or users can be released:** `Groups` and `Users` in `StatusControls`
+  have round-trip evidence (KB D53, Pleasanter 1.5.2.0; that the control binds only the named principal was shown for a
+  group, `Users` is stored shape only). A status control that names `Depts` or `Users` -1 is still refused.
+  After upgrading: the ids must be mapped to `${principal:x}` as before (L-PERM-01); an `--accept-unverified` record
+  for such a control is no longer needed.
+
+Skills: knowledge base 0.41.
 
 ## v0.3.3 — 2026-12-08
 

@@ -728,10 +728,21 @@
       "note": "Stored shape plus one API check: Sections, SectionLatestId, Tabs, TabLatestId and EditorColumnHash read back whole as sent; a column placed only on a further tab was written and read by the API, a column on no list was null / absent. The screen, Hide and an absent Expand were not checked."
     },
     "D53": {
-      "verified_on": [],
+      "verified_on": [
+        "1.5.2"
+      ],
       "probes": [
         "D53-status-control-principals"
-      ]
+      ],
+      "probe_runs": [
+        {
+          "version": "1.5.2",
+          "date": "2026-12-25",
+          "env": "MADLAB dev",
+          "result": "pass"
+        }
+      ],
+      "note": "Issues site, one test user per role: the checked fields of three status controls (Groups, Users, Status -1, Disabled, ColumnHash, View) read back as sent; an enabled whole-record ReadOnly control naming a group refused that group's user (403) and not the other group's; a disabled control without a View did not apply. Users is stored shape only; Depts was never sent; Status -1 or a View on an enabled control, the screen, per-column states and Results sites were not checked. An earlier run the same day, with the first form of the probe, ended in error (the administrator's create was refused with 403)."
     }
   }
 }

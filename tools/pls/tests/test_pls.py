@@ -674,6 +674,12 @@ class PlsTest(unittest.TestCase):
         self.assertTrue(any(i["rule"] == "L-PERM-01" and "export 'csv' Users" in i["msg"] for i in pls.lint(self.r)))
         with self.assertRaisesRegex(pls.Fail, "export 'csv' Users uses an environment-specific id 5"):
             pls.payload(pls.read_tree(self.r / "config/a"), envs["envs"]["stg"], "a")
+        site["Exports"][0]["Users"] = ["${principal:boss}"]
+        site["StatusControls"][0]["Groups"] = [373]                               # pls scope admits it (KB D53): only the mapping refuses
+        (self.r / "config/a/site.json").write_text(json.dumps(site), encoding="utf-8")
+        self.assertTrue(any(i["rule"] == "L-PERM-01" and "'lock' Groups" in i["msg"] for i in pls.lint(self.r)))
+        with self.assertRaisesRegex(pls.Fail, "'lock' Groups uses an environment-specific id 373"):
+            pls.payload(pls.read_tree(self.r / "config/a"), envs["envs"]["stg"], "a")
 
     def test_site_lists_map_site_ids_and_keep_site_names(self):
         ex = export(101, 102, "http://dev.internal")

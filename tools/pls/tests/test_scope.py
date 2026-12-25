@@ -61,13 +61,27 @@ class PureTest(unittest.TestCase):
                          ["EditorColumnHash", "SectionLatestId", "Sections", "TabLatestId", "Tabs"])
         self.assertEqual(SC.unverified(probe["expect_stored"]), [])
 
-    def test_a_status_control_naming_principals_stays_unverified(self):
-        """Principal ids differ per environment and pls maps none of them inside status controls."""
-        for k in ("Depts", "Groups", "Users"):
-            found = SC.unverified({"StatusControls": [{"Id": 2, "ReadOnly": True, k: [379]}]})
+    def test_a_status_control_naming_groups_or_users_has_evidence(self):
+        """KB D53: read back as sent on 1.5.2; the control bound the named group only."""
+        for principals in ({"Groups": [379]}, {"Users": [5]}, {"Groups": [379, 380], "Users": [5], "Depts": []}):
+            for extra in ({}, {"Status": -1, "Disabled": True}):
+                control = {"Id": 2, "ReadOnly": True, **principals, **extra}
+                self.assertEqual(SC.unverified({"StatusControls": [control]}), [], control)
+
+    def test_a_status_control_naming_departments_stays_unverified(self):
+        """No probe sent Depts; Groups or Users beside it do not lift the refusal."""
+        for beside in ({}, {"Groups": [379]}, {"Users": [5]}):
+            found = SC.unverified({"StatusControls": [{"Id": 1, "Groups": [379]},
+                                                      {"Id": 2, "ReadOnly": True, "Depts": [7], **beside}]})
             self.assertEqual(len(found), 1, found)
-            self.assertIn("StatusControls[2] names principals", found[0])
-        self.assertEqual(SC.unverified({"StatusControls": [{"Id": 3, "Groups": [], "ReadOnly": True}]}), [])
+            self.assertIn("StatusControls[2] names departments", found[0])
+
+    def test_a_status_control_naming_users_minus_one_stays_unverified(self):
+        """-1 needs no mapping in access lists, but no probe showed a status control reading it as every user."""
+        for users in ([-1], ["-1"], [5, -1]):
+            found = SC.unverified({"StatusControls": [{"Id": 4, "ReadOnly": True, "Users": users}]})
+            self.assertEqual(len(found), 1, found)
+            self.assertIn("StatusControls[4] names Users -1", found[0])
 
     def test_dashboard_part_edge_cases(self):
         parts = [{"Id": 1, "Type": 1}, {"Id": 2}, {"Id": 3, "Type": "3"}, {"Id": 4, "Type": True, "View": {}},
