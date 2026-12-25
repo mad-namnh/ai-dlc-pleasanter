@@ -10,3 +10,4 @@
 2026-12-25 | pls-kb-curator resumed: D53 names the Users -1 exception | subagent calls 3/6
 2026-12-25 | committed after Python 3.12, Python 3.10 and node suites on the final tree (run in parallel); next: release line v0.3.4, local tag; push is Nam's
 2026-12-25 | release line v0.3.4 (README, CHANGELOG, HANDOFF); tag set locally after the suites on that tree
+2026-12-25 | CI of PR #4 failed on Linux (3.10 and 3.12): two tests of test_decision_records_need_the_person_at_a_terminal.py compared a file list in the order the file system returned it. Same files, other order; pls itself not affected. Fixed by sorting; shown failing before and passing after with the listing reversed

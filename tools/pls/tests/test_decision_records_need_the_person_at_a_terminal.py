@@ -84,7 +84,7 @@ class DecisionNeedsThePersonTest(unittest.TestCase):
                 code, out = self.run_pls(argv, io.StringIO(""))
                 self.assertEqual(code, 2)
                 self.assertIn("no terminal to type the confirmation — nothing recorded", out)
-        written = [p.relative_to(self.r).as_posix() for p in self.r.rglob("*") if p.is_file()]
+        written = sorted(p.relative_to(self.r).as_posix() for p in self.r.rglob("*") if p.is_file())
         self.assertEqual([p for p in written if not p.startswith("ops/log/")], ["CLAUDE.md", "environments.json"])
 
     def test_a_blank_name_is_nobody_and_records_nothing(self):
@@ -98,7 +98,7 @@ class DecisionNeedsThePersonTest(unittest.TestCase):
                 code, out = self.run_pls(argv, Terminal(" \n"))
                 self.assertEqual(code, 2)
                 self.assertTrue("blank" in out or "need --by" in out, out)
-        written = [p.relative_to(self.r).as_posix() for p in self.r.rglob("*") if p.is_file()]
+        written = sorted(p.relative_to(self.r).as_posix() for p in self.r.rglob("*") if p.is_file())
         self.assertEqual([p for p in written if not p.startswith("ops/log/")], ["CLAUDE.md", "environments.json"])
 
     def test_the_handed_over_command_keeps_dollar_signs_and_quotes_on_windows(self):
