@@ -726,6 +726,12 @@
         }
       ],
       "note": "Stored shape plus one API check: Sections, SectionLatestId, Tabs, TabLatestId and EditorColumnHash read back whole as sent; a column placed only on a further tab was written and read by the API, a column on no list was null / absent. The screen, Hide and an absent Expand were not checked."
+    },
+    "D53": {
+      "verified_on": [],
+      "probes": [
+        "D53-status-control-principals"
+      ]
     }
   }
 }
