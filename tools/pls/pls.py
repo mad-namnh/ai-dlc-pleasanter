@@ -2020,7 +2020,6 @@ def adopt_package(r: Path, a) -> int:
     in this run are re-mapped at the end, so references between them resolve."""
     import contextlib
     import io
-    import pls_http as H
     try:
         pkg = json.loads(Path(a.package).read_text(encoding="utf-8-sig"))
         names = json.loads(Path(a.names).read_text(encoding="utf-8-sig")) if a.names else {}
@@ -2496,7 +2495,6 @@ def sandbox_sites(e: dict) -> dict:
 def sandbox_refresh(r: Path, name: str, allow_shared_writes: bool = False) -> tuple[int, str]:
     """Plan a release of the current git configuration to the sandbox sites (exports read, nothing written).
     Returns the exit code and the release id."""
-    import pls_http as H
     env = f"dev-{name}"
     e = env_conf(r, env)
     if not e.get("sandbox_of"):
@@ -3959,7 +3957,7 @@ def http_cmd(r: Path, a) -> int:
             schema = (e.get("pleasanter") or {}).get("schema") or 1.017
             rows, results = [], {}
             for p in probes:
-                name, rt, log, status = p["_name"], p["site"]["ReferenceType"], [], "pass"
+                name, log, status = p["_name"], [], "pass"
                 row = {"entry": p["entry"], "probe": name, "status": "pass", "log": log}
                 is_g = KG.is_guarded(p)
                 why = KG.not_runnable(p, a.env, e, conn, Path(conn.get("_dir") or r / ".pls")) if is_g else None
@@ -4002,7 +4000,7 @@ def http_cmd(r: Path, a) -> int:
                     pvars = {"admin_uid": uid} | {f"group_{role}": str((e.get("principals") or {})[role]).split(",")[1]
                                                   for role in (p.get("roles") or {})}   # bound: KG.not_runnable
 
-                    def site_body(ps, site_settings):
+                    def site_body(ps, site_settings, p=p, own=own, pvars=pvars):
                         """updatesite body for one of the probe's own sites: ${probe_site:…} and $admin_uid /
                         $group_<role> replaced (ADR-0026, ADR-0027); the roles' grant while the probe runs."""
                         settings = {"Version": schema, "ReferenceType": ps["rt"],
@@ -4012,7 +4010,7 @@ def http_cmd(r: Path, a) -> int:
                             body.update(InheritPermission=own[ps["key"]], Permissions=KG.permissions(p, uid, e.get("principals") or {}))
                         return body
 
-                    def site_ops(st, _vars, psites=psites):
+                    def site_ops(st, _vars, psites=psites, own=own, pvars=pvars):
                         """A settings / settings_partial step (ADR-0027): only on one of the probe's own sites, proven
                         its own by getsite right before the write; the content rules were checked in the file."""
                         ps = next(x for x in psites if x["key"] == (st.get("site_key") or "main"))

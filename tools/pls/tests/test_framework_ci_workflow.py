@@ -1,5 +1,5 @@
 """The framework's CI workflow runs what a commit needs locally (HANDOFF.md "How we work"): the Python suite on the
-minimum Python of pls and on a current one, the node runner suite, and the impact-rules freshness check.
+minimum Python of pls and on a current one, the node runner suite, Ruff, and the impact-rules freshness check.
 
 Read as text (the suite has no YAML parser), comments dropped and each check scoped to its job: a dropped or
 commented-out command, Python version or full-history checkout fails here.
@@ -13,6 +13,7 @@ from pathlib import Path
 FRAMEWORK = Path(__file__).resolve().parents[3]
 WORKFLOW = FRAMEWORK / ".github" / "workflows" / "framework-ci.yml"
 PLS = FRAMEWORK / "tools" / "pls" / "pls.py"
+RUFF = FRAMEWORK / "ruff.toml"
 
 
 class FrameworkCiWorkflowTest(unittest.TestCase):
@@ -34,6 +35,7 @@ class FrameworkCiWorkflowTest(unittest.TestCase):
         for job, command in (
                 ("python-suite", "python -m unittest discover -s tools/pls/tests"),
                 ("node-suite", "node --test tools/pls/tests/test_runner.mjs"),
+                ("lint", "ruff check tools/pls\n"),
                 ("impact-rules-fresh", "python tools/pls/pls_impact_rules.py --write"),
                 ("impact-rules-fresh",
                  "git diff --exit-code -- skills/pls-p2-solution-designer/references/impact-rules.md")):
@@ -47,6 +49,15 @@ class FrameworkCiWorkflowTest(unittest.TestCase):
         versions = set(re.findall(r'python:\s*"(\d+\.\d+)"', self.job("python-suite")))
         self.assertIn(minimum, versions)
         self.assertIn("3.12", versions)
+
+    def test_ruff_is_pinned_once_and_keeps_its_rules(self):
+        config = "\n".join(line.split("#", 1)[0].rstrip() for line in RUFF.read_text(encoding="utf-8").splitlines())
+        pin = re.search(r'(?m)^required-version = "==(\d+\.\d+\.\d+)"$', config)
+        self.assertIsNotNone(pin, "ruff.toml pins no exact version")
+        self.assertIn(f'pip install "ruff=={pin.group(1)}"', self.job("lint"))
+        self.assertRegex(config, r'(?m)^select = \["F", "PLE", "B023"\]$')
+        self.assertNotRegex(config, r"ignore|exclude|include", "a finding is fixed or excused on its line, never for a file or a rule")
+        self.assertNotIn("continue-on-error", self.job("lint"))
 
     def test_the_python_suite_runs_on_windows_and_linux(self):
         python_job = self.job("python-suite")

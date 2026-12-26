@@ -29,7 +29,6 @@ which remote was checked; a remote that is a local folder counts as a remote.
 from __future__ import annotations
 
 import os
-import re
 import shutil
 import subprocess
 import sys

@@ -1,7 +1,6 @@
 """Files pls writes have LF line endings on every operating system, so a re-run on another OS does not rewrite
 whole files in git; script bodies keep the line endings Pleasanter stores:
 python -m unittest discover -s tools/pls/tests -v"""
-import json
 import sys
 import unittest
 from pathlib import Path

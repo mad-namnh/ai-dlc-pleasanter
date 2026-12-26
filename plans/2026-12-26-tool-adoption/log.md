@@ -11,3 +11,9 @@
 2026-12-26 | review round 2: accept with fixes (1 Medium: text of TD-80, 2 Low), fixed; not reviewed again
 2026-12-26 | suites: 3.10 974 OK, node OK, 3.12 one failure: the refusal of `site_data` is run by a test now → its line leaves `refusals_without_a_test.txt`; all suites run again
 2026-12-26 | suites on the final tree: Python 3.12 974 OK, Python 3.10 974 OK (one process per file), node OK; A committed locally
+2026-12-26 | B: rules and version in one `ruff.toml` (`required-version`), CI job `lint` installs the same version (a test compares them); all 22 findings fixed, no `noqa` needed: B023 by binding the loop variable as a default argument (behaviour unchanged), unused names removed
+2026-12-26 | B: `ruff check` on `pls.py` of `b1b9e08` reports F821 `H`, so CI would have stopped the bug of A
+2026-12-26 | B, noticed, not changed: `apply_release` logs "HTTP 0" without the reason when a write fails before an answer (the unused `msg`)
+2026-12-26 | subagent 2/6, review round 1/2 of B: pls-x-reviewer, sonnet, medium; full suites at the same time, no edits meanwhile
+2026-12-26 | B: suites Python 3.12 975 OK, Python 3.10 975 OK, node OK; review: accept with fixes (1 Medium, 1 Low), fixed in documents and one pattern of the CI test
+2026-12-26 | B: after those fixes only the modules that read the changed files ran again (both Pythons), and Ruff

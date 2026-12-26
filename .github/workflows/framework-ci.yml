@@ -53,6 +53,20 @@ jobs:
       - name: Browser runner tests
         run: node --test tools/pls/tests/test_runner.mjs
 
+  lint:
+    name: ruff
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Likely defects (rules in ruff.toml)
+        run: |
+          python -m pip install "ruff==0.17.8"
+          ruff check tools/pls
+
   impact-rules-fresh:
     name: impact rules up to date
     runs-on: ubuntu-latest

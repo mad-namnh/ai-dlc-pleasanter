@@ -86,11 +86,11 @@ def _walk(settings: dict, on_id: Callable[[str, str], str], on_bad: Callable[[st
         where = f"DashboardParts[{part.get('Id', '?')}]"
         for k in TEXT_KEYS:
             if isinstance(part.get(k), str):
-                part[k] = _split_keep(part[k], lambda x, k=k: on_id(f"{where}.{k}", x))
+                part[k] = _split_keep(part[k], lambda x, k=k, where=where: on_id(f"{where}.{k}", x))
         if isinstance(part.get("QuickAccessSites"), str):
             try:
                 part["QuickAccessSites"] = _quick_access(part["QuickAccessSites"],
-                                                         lambda x: on_id(f"{where}.QuickAccessSites", x))
+                                                         lambda x, where=where: on_id(f"{where}.QuickAccessSites", x))
             except Unreadable as ex:
                 on_bad(f"{where}.QuickAccessSites", ex)
         for k in DATA_KEYS:

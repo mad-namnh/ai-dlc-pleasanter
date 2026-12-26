@@ -139,7 +139,7 @@ def effective_profile_text(root: Path, at: datetime | None = None) -> str:
             continue
         shown = f"`{rec['value']}`" if field in CODE_VALUES else rec["value"]
         line = f"| {field} | {shown} |"
-        text, n = _row(field).subn(lambda _m: line, text, count=1)
+        text, n = _row(field).subn(lambda _m, line=line: line, text, count=1)
         if not n:
             text += f"\n{line}\n"
     return text

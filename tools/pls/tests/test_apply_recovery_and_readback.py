@@ -9,7 +9,6 @@ import io
 import json
 import time
 import unittest
-from pathlib import Path
 
 import pls
 import test_http as T

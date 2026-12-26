@@ -369,7 +369,7 @@ def apply_release(client: Client, plan: dict, files: dict, guard=None) -> dict:
                                   + (", the sites already written are restored" if touched else "") + " — re-plan"] + lines}
         touched.append(step["site"])          # a failed updatesite may still have changed the site → restore it too
         try:
-            st, msg = client.apply(step["site_id"], files[step["payload_file"]],
+            st, _ = client.apply(step["site_id"], files[step["payload_file"]],
                                    live_now.get("SiteSettings") if isinstance((live_now or {}).get("SiteSettings"), dict) else None)
         except UncertainOutcome as ex:
             # Do not restore blindly: the write may have landed or not, and a restore could hit the same timeout.
@@ -377,8 +377,8 @@ def apply_release(client: Client, plan: dict, files: dict, guard=None) -> dict:
             return {"status": "uncertain", "failed_site": step["site"], "touched": touched,
                     "log": log + [f"apply {step['site']} ({step['site_id']}) → {ex}",
                                   "not restored: the outcome is unknown — read back with pls export, then pls mark-applied"]}
-        except TransportError as ex:
-            st, msg = 0, str(ex)
+        except TransportError:
+            st = 0
         log.append(f"apply {step['site']} ({step['site_id']}) → HTTP {st}")
         if st != 200:
             stop = guard_stop(step["site"], f"write answered HTTP {st}, no restore sent", touched, at="after")

@@ -557,7 +557,7 @@ class HttpTest(unittest.TestCase):
         try:
             for answer in ("", "n", "no", "maybe"):                                    # Enter or anything but yes → false
                 answers = iter([self.url, str(FOLDER), "nam", answer])
-                prof = pls.setup_profile("dev", ask=lambda *_: next(answers), ask_secret=lambda *_: "K-ADMIN")
+                prof = pls.setup_profile("dev", ask=lambda *_, answers=answers: next(answers), ask_secret=lambda *_: "K-ADMIN")
                 self.assertIs(prof["allow_write"], False, answer)
             proj = self.r / "app-no"
             self.assertEqual(pls.main(["init", str(proj), "--approver", "Nam", "--no-git"]), 0)

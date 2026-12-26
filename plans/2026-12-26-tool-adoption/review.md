@@ -20,3 +20,14 @@ Also checked by the reviewer: no other undefined name in `tools/pls` (Ruff F821,
 | N3 | Low | Unreachable fallback in the last message | Removed |
 
 The fixes of N1–N3 were made after round 2 and not reviewed again.
+
+# Review of item B (Ruff in CI), working tree against `ade6284`
+
+Reviewer: `pls-x-reviewer`, sonnet, medium; condensed. **Round 1: accept with fixes.** All six criteria met; every edited line of `tools/pls` found equivalent.
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| F1 | Medium | `docs/architecture.md` and `docs/setup.md` did not know the new CI job; `main` may still accept a pull request whose `ruff` job is red | Documents fixed; the required check is a GitHub setting, open for Nam |
+| F2 | Low | The CI test did not notice an `include` that narrows the check, `if: false` on a job (all jobs), or a nested Ruff configuration | `include` now fails the test; the others left: they need a deliberate edit that a review sees |
+
+Not verified: the job on GitHub (needs a push).

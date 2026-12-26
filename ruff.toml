@@ -1,0 +1,8 @@
+# Ruff finds likely defects only: undefined or unused names (F), pylint errors (PLE), a function made in a loop that
+# reads the loop variable later (B023). No formatter, no style rules. Same version here, in CI and on every machine.
+# Run before a commit: ruff check tools/pls   (HANDOFF.md, "How we work")
+required-version = "==0.17.8"
+target-version = "py310"      # minimum Python of pls
+
+[lint]
+select = ["F", "PLE", "B023"]

@@ -158,7 +158,6 @@ def _braces(c: str, depth: int = 0) -> list[str]:
 def _names_keys(pattern: str) -> bool:
     """A file pattern that can reach a `.pls` folder other than `.pls/exports/…`: named, or matched by a glob
     component (`[.]pls`, `?pls`, `{.pls,x}`, `*pls`) — ripgrep and the Glob tool do not keep bash's leading-dot rule."""
-    import fnmatch
     import posixpath
     raw = pattern.replace("\\", "/")
     for p in _braces(raw):
