@@ -31,3 +31,16 @@ Reviewer: `pls-x-reviewer`, sonnet, medium; condensed. **Round 1: accept with fi
 | F2 | Low | The CI test did not notice an `include` that narrows the check, `if: false` on a job (all jobs), or a nested Ruff configuration | `include` now fails the test; the others left: they need a deliberate edit that a review sees |
 
 Not verified: the job on GitHub (needs a push).
+
+# Review of TD-80, working tree against `b63766b`
+
+Reviewer: `pls-x-reviewer`, opus, high; condensed. **Round 1: accept with fixes.** The three places in `apply` are fixed, the new tests fail on `b63766b`; no Critical or High.
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| F1 | Medium | `pls harvest` showed a malformed 200 as "unexpected error … a defect in pls" (exit 3; before: a refusal, exit 2). Other transport errors of `harvest` and `sandbox` did so already | Fixed once in `cli()`: a `TransportError` is one line, exit 2; test with two malformed answers and a 503 |
+| F2 | Low | A site without `SiteSettings` ends `pls test` in a `KeyError` (older) | TD-81 |
+| F3 | Medium | `create_site` has the same defect: after a malformed createsite answer a second `bootstrap` can create a site twice (older, outside this change) | TD-81, with what the person does until then |
+| F4 | Low | An `updatesite` answered 200 with no object had no test | Test added: the read-back decides, never `applied` |
+
+The fixes after this round were not reviewed again.

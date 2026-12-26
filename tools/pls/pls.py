@@ -5248,12 +5248,13 @@ def _main(argv=None) -> int:
 
 
 def cli(argv=None) -> int:
-    """Entry point of the command line: a refusal (`Fail`) is one line, exit 2. Any other error was not expected by
+    """Entry point of the command line: a refusal (`Fail`) is one line, exit 2; so is a Pleasanter that cannot be reached
+    or answers wrongly (`TransportError`) where the command did not report it itself. Any other error was not expected by
     pls: the person sees one line (exit 3), the trace only when PLS_DEBUG=1 is set; the run log has already recorded
     the message (pls_log.run)."""
     try:
         return main(argv)
-    except Fail as ex:
+    except (Fail, HTTP.TransportError) as ex:
         print(f"pls: {ex}", file=sys.stderr)
         return 2
     except Exception as ex:                                         # noqa: BLE001 — the last line of defence

@@ -17,3 +17,8 @@
 2026-12-26 | subagent 2/6, review round 1/2 of B: pls-x-reviewer, sonnet, medium; full suites at the same time, no edits meanwhile
 2026-12-26 | B: suites Python 3.12 975 OK, Python 3.10 975 OK, node OK; review: accept with fixes (1 Medium, 1 Low), fixed in documents and one pattern of the CI test
 2026-12-26 | B: after those fixes only the modules that read the changed files ran again (both Pythons), and Ruff
+2026-12-26 | Nam: "dong y, sua TD 80 roi push di" — TD-80 now, then push `brownfield-adr` to `origin` (this push only)
+2026-12-26 | TD-80: one check in `Client.export_site`; tests through `pls apply` before a write, during a restore and in the preflight fail on `b63766b` (the site already written keeps the new title); same class found and fixed in the answer of `updatesite`
+2026-12-26 | subagent 3/6, review round 1/2 of TD-80: pls-x-reviewer, opus, high; full suites at the same time, no edits meanwhile
+2026-12-26 | review of TD-80: accept with fixes (2 Medium, 2 Low); F1, F4 fixed, F2 and F3 → TD-81 (older, not on the path of a release); suites stopped (own task) and run again on the final tree
+2026-12-26 | suites on the final tree: Python 3.12 981 OK, Python 3.10 981 OK (one process per file), node OK; TD-80 committed, push follows

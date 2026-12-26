@@ -206,6 +206,11 @@ class Client:
         st, js, text = self.call(f"/api/items/{site_id}/getsite")
         if st != 200 or not js:
             raise TransportError(f"getsite {site_id}: HTTP {st} {text[:200]}")
+        # Checked here, once: an AttributeError / KeyError further on would pass the callers that restore the sites
+        # already written on a TransportError. The body is not shown: it may hold configuration.
+        resp = js.get("Response") if isinstance(js, dict) else None
+        if not isinstance(resp, dict) or not isinstance(resp.get("Data"), dict):
+            raise TransportError(f"getsite {site_id}: HTTP 200, but the answer holds no site (Response.Data is not an object)")
         return js
 
     def apply(self, site_id: int, payload: dict, live_settings: dict | None = None) -> tuple[int, str]:
@@ -225,7 +230,7 @@ class Client:
                                      "kept out of git could not be carried)")
         payload = with_live_only(payload, live_settings)
         st, js, text = self.call(f"/api/items/{site_id}/updatesite", payload)
-        return st, (js or {}).get("Message", text[:200])
+        return st, (js if isinstance(js, dict) else {}).get("Message", text[:200])
 
     def create_site(self, parent_id: int, payload: dict) -> tuple[int, int | None, str]:
         st, js, text = self.call(f"/api/items/{parent_id}/createsite", payload)

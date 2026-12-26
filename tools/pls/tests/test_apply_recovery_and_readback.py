@@ -7,6 +7,7 @@ records only what the exports show. Fake Pleasanter on 127.0.0.1 only (test_http
 import contextlib
 import io
 import json
+import subprocess
 import time
 import unittest
 
@@ -137,7 +138,8 @@ class RecoveryTest(unittest.TestCase):
     def test_a_site_that_cannot_be_read_back_after_its_restore_is_recovery_required(self):
         for i, answer in enumerate(((503, {"Message": "unavailable"}),
                                     (200, {"StatusCode": 200, "Response": {}}),     # not a getsite answer
-                                    (200, {"StatusCode": 200, "Response": {"Data": None}}))):
+                                    (200, {"StatusCode": 200, "Response": {"Data": None}}),
+                                    (200, {"StatusCode": 200, "Response": {"Data": {}}}))):   # a site without settings
             with self.subTest(answer=answer):
                 d, out = self.apply_with_a_broken_read_back(f"R-{i + 1}", answer)
                 self.assertEqual(self.status(d), "recovery-required")
@@ -150,6 +152,100 @@ class RecoveryTest(unittest.TestCase):
                 self.assertIn(problems[0], out)
                 self.assertIn("every restore was accepted", out)
                 self.assertEqual(len(self.read_back), 2)
+
+    NOT_A_SITE = ({"StatusCode": 200, "Response": {"Data": None}}, {"StatusCode": 200, "Response": {}}, {"StatusCode": 200}, [1])
+
+    def apply_when_loans_answers_no_site(self, rel, body, writes_before, refuse_loans=False):
+        """Once `writes_before` updatesite calls were sent, the next getsite of loans answers 200 without a site.
+        Returns the release folder, the exit code and the paths of the updatesite calls."""
+        plan, d = self.plan(rel)
+        for s, sid in (("equipment", EQ), ("loans", LO)):                           # rollback = the state before
+            live = self.fake.sites[sid]
+            live["UpdatedTime"] = "t0"                                              # as the plan expects it
+            (d / f"rollback-{s}.json").write_text(json.dumps({k: live[k] for k in ("Title", "ReferenceType", "SiteSettings")}),
+                                                  encoding="utf-8")
+        inner, writes, answered = self.fake.handle, [], []
+
+        def handle(path, sent):
+            if path.endswith("/updatesite"):
+                writes.append(path)
+                if refuse_loans and f"/{LO}/" in path and writes.count(path) == 1:
+                    return 500, {"Message": "boom"}
+            if path.endswith(f"/{LO}/getsite") and len(writes) == writes_before and not answered:
+                answered.append(path)
+                return 200, body
+            return inner(path, sent)
+        self.fake.handle = handle
+        try:
+            code = pls.main(["apply", rel, "--yes"])
+        finally:
+            self.fake.handle = inner
+        self.assertEqual(len(answered), 1)
+        return d, code, writes
+
+    def test_an_answer_without_a_site_before_a_write_restores_the_sites_already_written(self):
+        for i, body in enumerate(self.NOT_A_SITE):
+            with self.subTest(body=body):
+                d, code, writes = self.apply_when_loans_answers_no_site(f"R-{i + 1}", body, writes_before=1)
+                self.assertEqual((code, self.status(d)), (1, "rolled-back"))
+                self.assertEqual(writes, [f"/api/items/{EQ}/updatesite"] * 2)       # written, then restored; loans never
+                self.assertEqual(self.fake.sites[EQ]["Title"], "eq")
+                log = "\n".join(json.loads((d / "apply-log.json").read_text(encoding="utf-8"))["log"])
+                self.assertIn("loans: could not be read again before its write", log)
+
+    def test_an_answer_without_a_site_during_a_restore_does_not_stop_the_other_restores(self):
+        for i, body in enumerate(self.NOT_A_SITE):
+            with self.subTest(body=body):
+                d, code, writes = self.apply_when_loans_answers_no_site(f"R-{i + 1}", body, writes_before=2, refuse_loans=True)
+                self.assertEqual((code, self.status(d)), (1, "rolled-back"))        # loans never changed: the read-back decides
+                self.assertEqual(json.loads((d / "apply-log.json").read_text(encoding="utf-8"))["failed_restores"], ["loans"])
+                self.assertEqual(writes[-1], f"/api/items/{EQ}/updatesite")
+                self.assertEqual(self.fake.sites[EQ]["Title"], "eq")
+
+    def test_harvest_names_a_server_that_gives_no_site_and_calls_it_no_defect_of_pls(self):
+        subprocess.run(["git", "init", "-q", str(self.r)], check=True)              # harvest needs a repository
+        inner = self.fake.handle
+        for answer in ((200, {"Response": {"Data": None}}), (200, [1]), (503, {"Message": "unavailable"})):
+            with self.subTest(answer=answer):
+                self.fake.handle = lambda path, body, answer=answer: answer if path.endswith("/getsite") else inner(path, body)
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(pls.cli(["harvest", "--env", "dev", "--site", "loans"]), 2)
+                self.assertIn(f"pls: getsite {LO}: HTTP {answer[0]}", err.getvalue())
+                self.assertNotIn("unexpected error", err.getvalue())
+
+    def test_an_accepted_write_whose_answer_is_no_object_is_judged_by_the_read_back(self):
+        inner = self.fake.handle
+        for i, body in enumerate(([1], "x")):
+            with self.subTest(body=body):
+                plan, d = self.plan(f"R-{i + 1}")
+                for sid in (EQ, LO):
+                    self.fake.sites[sid]["UpdatedTime"] = "t0"                      # as the plan expects it
+                self.fake.sites[LO]["Title"] = "lo"
+                self.fake.handle = lambda path, sent, body=body: ((200, body) if path.endswith(f"/{LO}/updatesite")
+                                                                  else inner(path, sent))   # answered, not carried out
+                try:
+                    self.assertNotEqual(pls.main(["apply", f"R-{i + 1}", "--yes"]), 0)
+                finally:
+                    self.fake.handle = inner
+                self.assertNotIn(self.status(d), ("applied", "applying", "planned"))
+
+    def test_a_refused_write_whose_answer_is_no_object_still_restores_the_other_sites(self):
+        plan, d = self.plan()
+        live = self.fake.sites[EQ]
+        (d / "rollback-equipment.json").write_text(json.dumps({k: live[k] for k in ("Title", "ReferenceType", "SiteSettings")}),
+                                                   encoding="utf-8")
+        inner = self.fake.handle
+        self.fake.handle = lambda path, body: (500, ["boom"]) if path.endswith(f"/{LO}/updatesite") else inner(path, body)
+        self.assertEqual(pls.main(["apply", "R-1", "--yes"]), 1)
+        self.assertEqual(self.fake.sites[EQ]["Title"], "eq")
+        self.assertEqual(json.loads((d / "apply-log.json").read_text(encoding="utf-8"))["failed_restores"], ["loans"])
+
+    def test_an_answer_without_a_site_in_the_preflight_leaves_the_release_planned(self):
+        for i, body in enumerate(self.NOT_A_SITE):
+            with self.subTest(body=body):
+                d, code, writes = self.apply_when_loans_answers_no_site(f"R-{i + 1}", body, writes_before=0)
+                self.assertEqual((code, self.status(d), writes), (1, "planned", []))
 
     def test_timeout_after_a_write_is_uncertain_and_the_read_back_records_it(self):
         plan, d = self.plan()
