@@ -4,6 +4,8 @@ A failure must never end in a success state: a restore is "rolled-back" only whe
 their rollback files, an unanswered write is "uncertain" (never restored or retried blindly), and `mark-applied`
 records only what the exports show. Fake Pleasanter on 127.0.0.1 only (test_http.serve).
 """
+import contextlib
+import io
 import json
 import time
 import unittest
@@ -102,6 +104,53 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(self.status(d), "rolled-back")
         self.assertEqual(pls.main(["mark-applied", "R-1", *self.exports()]), 1)       # nothing to mark
         self.assertEqual(self.status(d), "rolled-back")
+
+    def apply_with_a_broken_read_back(self, rel, answer):
+        """loans refuses its write once, both restores are accepted, then equipment answers its read-back with `answer`.
+        Returns the release folder and what the command printed."""
+        plan, d = self.plan(rel)
+        for s, sid in (("equipment", EQ), ("loans", LO)):                           # rollback = the state before
+            live = self.fake.sites[sid]
+            live["UpdatedTime"] = "t0"                                              # as the plan expects it
+            (d / f"rollback-{s}.json").write_text(json.dumps({k: live[k] for k in ("Title", "ReferenceType", "SiteSettings")}),
+                                                  encoding="utf-8")
+        inner, start, self.read_back = self.fake.handle, len(self.updates()), []
+
+        def handle(path, body):
+            n = len(self.updates()) - start
+            if path.endswith("/updatesite") and n == 1:
+                self.fake.calls.append((path, "admin"))
+                return 500, {"Message": "boom"}
+            if path.endswith("/getsite") and n == 4:                                # two writes and two restores are done
+                self.read_back.append(path)
+                if f"/{EQ}/" in path:
+                    return answer
+            return inner(path, body)
+        self.fake.handle = handle
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(pls.main(["apply", rel, "--yes"]), 1)
+        finally:
+            self.fake.handle = inner
+        return d, out.getvalue()
+
+    def test_a_site_that_cannot_be_read_back_after_its_restore_is_recovery_required(self):
+        for i, answer in enumerate(((503, {"Message": "unavailable"}),
+                                    (200, {"StatusCode": 200, "Response": {}}),     # not a getsite answer
+                                    (200, {"StatusCode": 200, "Response": {"Data": None}}))):
+            with self.subTest(answer=answer):
+                d, out = self.apply_with_a_broken_read_back(f"R-{i + 1}", answer)
+                self.assertEqual(self.status(d), "recovery-required")
+                log = json.loads((d / "apply-log.json").read_text(encoding="utf-8"))
+                self.assertEqual(log["status"], "recovery-required")
+                self.assertEqual(log["failed_restores"], [])                        # both restores were accepted
+                problems = [x for x in log["log"] if x.startswith("read-back")]
+                self.assertEqual(len(problems), 1, problems)                        # loans was read back and is equal
+                self.assertIn("read-back equipment: ", problems[0])
+                self.assertIn(problems[0], out)
+                self.assertIn("every restore was accepted", out)
+                self.assertEqual(len(self.read_back), 2)
 
     def test_timeout_after_a_write_is_uncertain_and_the_read_back_records_it(self):
         plan, d = self.plan()

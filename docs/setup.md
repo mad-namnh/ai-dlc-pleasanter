@@ -102,7 +102,7 @@ For an app that **already runs** in Pleasanter (takeover, 運用保守), add `--
 | `refused` (back to `planned`) | nothing was written | fix what the message says, then run `apply` again |
 | `rolled-back` | a site failed; every site already written was restored and read back equal to its rollback file | fix the cause; make a new release plan with a new id |
 | `uncertain` | a write got no answer: the site may or may not hold the new configuration; nothing was restored | export every site of the release (`pls export`), then `pls mark-applied <R> --export <site>=<file> …` records what is there |
-| `recovery-required` | a restore failed or did not read back equal, or the write guard (role, `allow_write`, G4 outside dev, a readable `environments.json`) stopped holding after some sites were written — then nothing more was written and nothing restored | a person restores the sites the message names from `releases/<R>/rollback-<site>.json` in Pleasanter, then exports every site and runs `pls mark-applied` (the message prints the exact command) |
+| `recovery-required` | a restore failed, did not read back equal or could not be read back, or the write guard (role, `allow_write`, G4 outside dev, a readable `environments.json`) stopped holding after some sites were written — then nothing more was written and nothing restored | as the message says: a person restores the sites whose restore failed or that differ from `releases/<R>/rollback-<site>.json` in Pleasanter, then exports every site and runs `pls mark-applied` (the message prints the exact command) |
 | `applying` | the process stopped during the writes (crash, closed terminal) | as for `uncertain` |
 | `applied-unverified` | written, read-back not finished | export every site and run `pls mark-applied` |
 

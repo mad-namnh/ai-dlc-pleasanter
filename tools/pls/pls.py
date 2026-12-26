@@ -1467,11 +1467,14 @@ def restore_readback(client, plan: dict, files: dict, e: dict, touched: list[str
         step = rel_plan[site]
         try:
             live = client.export_site(step["site_id"])
-        except H.TransportError as ex:
+            back = payload_model(files[step["payload_file"]], e, site)
+            diffs = flat_diff(same_meta(logical(live, e), back), back)
+        except HTTP.TransportError as ex:
             bad.append(f"read-back {site}: {ex}")
             continue
-        back = payload_model(files[step["payload_file"]], e, site)
-        diffs = flat_diff(same_meta(logical(live, e), back), back)
+        except Exception as ex:                      # a malformed answer or file: whatever it raises, the sites after
+            bad.append(f"read-back {site}: could not be compared ({type(ex).__name__}: {ex})")   # it are still read
+            continue                                 # and the caller still records the recovery state
         if diffs:
             bad.append(f"read-back {site}: {len(diffs)} difference(s) from {step['payload_file']} after the restore")
     return bad
@@ -1575,8 +1578,12 @@ def apply_outcome_message(release: str, plan: dict, res: dict) -> str:
         return (f"{release}: OUTCOME UNKNOWN — {site} got no answer and may or may not have been written; nothing was "
                 f"restored. Do not re-run apply. Export every site of the release (pls export), then "
                 f"pls mark-applied {release} {exports} records what each site holds.")
+    if not res.get("failed_restores"):
+        return (f"{release}: RECOVERY REQUIRED — {site} failed; every restore was accepted, but the check afterwards did not "
+                f"pass (see read-back lines above). Export every site of the release and run pls mark-applied {release} "
+                f"{exports} to record the state; restore from releases/{release}/rollback-<site>.json only a site that differs.")
     return (f"{release}: RECOVERY REQUIRED — {site} failed and the restore did not complete "
-            f"({', '.join(res.get('failed_restores') or []) or 'see read-back lines above'}). Restore those sites from "
+            f"({', '.join(res['failed_restores'])}). Restore those sites from "
             f"releases/{release}/rollback-<site>.json, then export every site and run pls mark-applied {release} {exports} "
             f"to record the state.")
 

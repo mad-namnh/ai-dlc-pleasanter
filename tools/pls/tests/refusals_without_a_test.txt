@@ -67,7 +67,6 @@ pls.py | sandbox_refresh | raise Fail(f"{env}: {missing} not created yet — run
 pls.py | setup_profile | raise Fail("no API key stored yet - create one in Pleasanter (user menu > API settings) and run pls setup again")
 pls.py | setup_profile | raise Fail(f"cannot read a folder id from {folder!r}")
 pls.py | setup_profile | raise Fail(f"folder {parent}: HTTP {st} - check the URL, the key and that the id is a folder")
-pls.py | site_data | raise Fail("export does not look like a getsite response")
 pls.py | sub | raise Fail(f"unresolved reference ${{principal:{name}}} — add it to environments.json principals")
 pls.py | sub | raise Fail(f"unresolved reference ${{site:{name}}}")
 pls_gate.py | validate | raise GateError(f"decision must be one of {', '.join(DECISIONS)}")

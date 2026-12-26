@@ -32,7 +32,7 @@ _TARGET = re.compile(r"^\|\s*Release target\s*\|\s*`?(dev|stg|prod)`?\s*\|", re.
 # way: a state status does not know is never taken for "nothing open".
 READ_BACK = "export every site of the release (pls export), then pls mark-applied {r} --export <site>=<file> …"
 RECOVERY = {"applying": READ_BACK, "uncertain": READ_BACK, "applied-unverified": READ_BACK,
-            "recovery-required": "a person restores the sites the apply message named from releases/{r}/rollback-<site>.json "
+            "recovery-required": "a person follows the apply message: restores the sites whose restore failed or that differ from releases/{r}/rollback-<site>.json "
                                  "in Pleasanter, then " + READ_BACK}
 ROLLED_BACK = "every site was restored; fix the cause, then make a new release plan with a new id"
 DONE = ("applied", "applied-differs")
