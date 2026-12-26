@@ -260,8 +260,10 @@ class Client:
         return st, str((js or {}).get("Message", "") if isinstance(js, dict) else text[:200])[:200]
 
     def backup_records(self, site_id: int, page: int = 200) -> dict:
+        """Every record the key can read. The server may return fewer rows a page than asked for, so the next page starts
+        after the rows received; a read that ends below TotalCount raises — a partial backup never looks complete."""
         out: list = []
-        offset = 0
+        offset, total = 0, None                      # total: the highest one any page reported (an empty page may say 0)
         while True:
             st, js, text = self.call(f"/api/items/{site_id}/get",
                                      {"Offset": offset, "PageSize": page, "View": {"ColumnSorterHash": {"ResultId": "asc"}}})
@@ -269,10 +271,12 @@ class Client:
                 raise TransportError(f"get {site_id} offset {offset}: HTTP {st}")
             data = js["Response"].get("Data") or []
             out += data
-            total = js["Response"].get("TotalCount")
-            if not data or len(data) < page or (total is not None and len(out) >= total):
+            total = max((t for t in (total, js["Response"].get("TotalCount")) if t is not None), default=None)
+            if not data or (len(data) < page if total is None else len(out) >= total):
                 break
-            offset += page
+            offset += len(data)
+        if total is not None and len(out) < total:
+            raise TransportError(f"get {site_id}: only {len(out)} of {total} record(s) could be read")
         return {"site_id": site_id, "count": len(out), "records": out}
 
     def bulk_upsert(self, site_id: int, keys: list, data: list) -> tuple[int, str]:

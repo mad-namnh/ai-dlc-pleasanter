@@ -11,12 +11,16 @@ record read back by `get` behaves when sent to `bulkupsert` is not verified on 1
 A folder whose migration.json says `"nothing_to_convert": true` with `"data": []` (a data-impacting setting change on
 a site with no records yet) sends nothing: migrate reads the site live and records it as migrated only if the operator's key sees 0 records there,
 and apply reads it again after the confirmation. Production (`pls package`) refuses such a folder.
+A folder with `"no_conversion": {"design": …, "reason": …}` sends nothing either: the site holds records, and an approved
+design converts none of their values (pls_no_conversion.py).
 """
 from __future__ import annotations
 
 import json
 from datetime import datetime
 from pathlib import Path
+
+import pls_no_conversion as NC
 
 RUN_KEY = "migrations_run"
 UNKNOWN = ("migrating", "uncertain")
@@ -43,6 +47,14 @@ def load(r: Path, mig: str, rollback: bool) -> dict:
         raise MigrateError(f"{mig}/migration.json is not readable JSON ({ex})")
     if not isinstance(m, dict) or not isinstance(m.get("site"), str):
         raise MigrateError(f"{mig}/migration.json: 'site' (logical site name) is missing")
+    if NC.declared(m):
+        if rollback:
+            raise MigrateError(f"{mig}: a no_conversion migration sent no data — there is nothing to roll back")
+        why = NC.problems(r, mig, m)
+        if why:
+            raise MigrateError("; ".join(why))
+        return {"dir": mig, "site": m["site"], "keys": [], "data": [], NC.KEY: True, "design": m[NC.KEY]["design"],
+                "reason": m[NC.KEY]["reason"].strip(), "approved_by": NC.approver(r, m)}
     if is_nothing_to_convert(m):
         # A data-impacting setting change on a site that holds no records (e.g. a renamed choice before go-live):
         # nothing is sent; pls migrate reads the site live and records the folder as migrated only when it is empty.
@@ -81,17 +93,27 @@ def is_nothing_to_convert(m: dict) -> bool:
     return isinstance(m, dict) and m.get("nothing_to_convert") is True and m.get("data") == []
 
 
-def read_nothing_to_convert(r: Path, mig: str) -> dict | None:
-    """The folder's migration.json when it is a nothing-to-convert folder; None when it is another kind or missing
-    (the folder checks report a missing file). Read like `load` (UTF-8, BOM tolerated); a file that cannot be read
-    raises MigrateError — a guard never treats an unreadable file as "not nothing-to-convert"."""
+def sent_nothing(run: dict | None) -> bool:
+    """A forward run of a kind that only reads: it left no data to roll back."""
+    return bool(run and (run.get("nothing_to_convert") or run.get(NC.KEY)))
+
+
+def read_file(r: Path, mig: str) -> dict | None:
+    """The folder's migration.json; None when it is missing (the folder checks report that). Read like `load` (UTF-8,
+    BOM tolerated); a file that cannot be read raises MigrateError — a guard never guesses what it says."""
     p = folder(r, mig) / "migration.json"
     if not p.exists():
         return None
     try:
-        m = json.loads(p.read_text(encoding="utf-8-sig"))
+        return json.loads(p.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as ex:
         raise MigrateError(f"{mig}/migration.json is not readable JSON ({ex})")
+
+
+def read_nothing_to_convert(r: Path, mig: str) -> dict | None:
+    """The folder's migration.json when it is a nothing-to-convert folder; None when it is another kind or missing
+    — an unreadable file raises (`read_file`), it is never treated as "not nothing-to-convert"."""
+    m = read_file(r, mig)
     return m if is_nothing_to_convert(m) else None
 
 
@@ -120,6 +142,8 @@ def state_problem(plan: dict, mig: str, rollback: bool) -> str | None:
         return None
     if plan.get("status") != "planned":
         return f"the release has status {plan.get('status')!r}: migrations run before apply (ADR-0004 order)"
+    if fwd and fwd.get(NC.KEY):
+        return None                                  # it only read: a new backup may be checked until apply
     if fwd and fwd["status"] == "migrated":
         return f"{mig} was already migrated at {fwd.get('finished_at')} — never sent twice"
     if fwd and fwd["status"] in UNKNOWN and fwd.get("nothing_to_convert"):

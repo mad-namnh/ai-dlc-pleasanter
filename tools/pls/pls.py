@@ -94,6 +94,7 @@ import pls_hooks as HK                                      # noqa: E402 — Cla
 import pls_framework_pin as FP                              # noqa: E402 — the framework version a project pinned (ADR-0022)
 import pls_profile_records as PR                            # noqa: E402 — profile records (I4)
 import pls_as_is_review_records as AR                       # noqa: E402 — as-is review records (I4, I5)
+import pls_no_conversion as NC                            # noqa: E402 — migration folder that converts no value (ADR-0004)
 import pls_migrate as MI                                    # noqa: E402 — data migrations over HTTP (ADR-0004)
 import pls_test_users as TU                                 # noqa: E402 — test users for role tests (ADR-0018/0019)
 import pls_test_users_removal as TR                         # noqa: E402 — removing them again (TD-24)
@@ -1653,10 +1654,17 @@ def _migration_problems(r: Path, mig: str | None) -> list[str]:
     if not mig:
         return ["--migration names no folder (empty value)"]
     d = (r / mig) if not Path(mig).is_absolute() else Path(mig)
-    out = [f"{mig}/{f} is missing" for f in MIGRATION_FILES if not (d / f).exists()]
+    try:
+        doc = MI.read_file(r, mig)
+    except MI.MigrateError:
+        doc = None                                   # reported below with the JSON error
+    if NC.declared(doc):                             # no value is converted: nothing to dry-run, the design is the decision
+        out = [f"{mig}/{f} is missing" for f in ("backup",) if not (d / f).exists()] + NC.problems(r, mig, doc)
+    else:
+        out = [f"{mig}/{f} is missing" for f in MIGRATION_FILES if not (d / f).exists()]
     if (d / "backup").is_dir() and not any(f for f in (d / "backup").iterdir() if not f.name.startswith(".")):
         out.append(f"{mig}/backup/ is empty")
-    if (d / "migration.json").exists():
+    if (d / "migration.json").exists() and not NC.declared(doc):
         try:
             m = rj(d / "migration.json")
             # nothing-to-convert (empty site): no keys or rollback data exist; migrate checks emptiness live
@@ -1688,6 +1696,26 @@ def nothing_to_convert_problems(r: Path, migs: Any, impacted: set, role: str | N
         elif m.get("site") not in impacted:
             out.append(f"{mig}: nothing to convert names site {m.get('site')!r}, which has no data-impacting change in this release")
     return out
+
+
+def no_conversion_problems(r: Path, migs: Any, impacted: set, role: str | None) -> list[str]:
+    """Release-wide checks of `no_conversion` folders (ADR-0004); an unreadable folder is a problem, never skipped."""
+    folders, out = [], []
+    for mig in MI.dirs({"migration": migs}):
+        try:
+            folders.append((mig, MI.read_file(r, mig)))
+        except MI.MigrateError as ex:
+            out.append(str(ex))
+    return out + NC.plan_problems(r, folders, impacted, role)
+
+
+def planned_no_conversion_problems(r: Path, plan: dict, role: str | None) -> list[str]:
+    """The same checks again before `migrate` and `apply`, against the classification in plan.json: a folder edited
+    after the plan must still cover every data-impacting site. A site without a classification counts as not impacted,
+    which refuses a folder naming it."""
+    cls = {s: v.get("classification") for s, v in (plan.get("per_site") or {}).items() if isinstance(v, dict)}
+    return no_conversion_problems(r, plan.get("migration"), {s for s, c in cls.items() if isinstance(c, dict)
+                                                             and c.get("classification") == "data-impacting"}, role)
 
 
 def first_release_of_new_site(c: dict) -> None:
@@ -1875,6 +1903,13 @@ def release_plan(r: Path, env: str, release: str, exports: dict, accept_drift: s
         for x in ntc:
             print(f"MIGRATION {x}")
         print("release plan REFUSED: nothing-to-convert migration not allowed here (ADR-0004); no files written")
+        return 1
+    nc = no_conversion_problems(r, migration, {s for s, res in results.items()
+                                               if res["classification"]["classification"] == "data-impacting"}, e.get("role"))
+    if nc:
+        for x in nc:
+            print(f"MIGRATION {x}")
+        print("release plan REFUSED: no_conversion migration not allowed here (ADR-0004); no files written")
         return 1
     per_site = {}
     for s in order:
@@ -3442,18 +3477,23 @@ def http_cmd(r: Path, a) -> int:
                 except GT.GateError as ex:
                     raise H.TransportError(str(ex))
                 records_shared_or_refuse(r)
-            probs = migration_problems(r, migs)
+            # a rollback skips the folders that sent nothing: a design rejected since must not block the way back
+            check = [m for m in migs if not (a.rollback and MI.sent_nothing(MI.last(plan, m, "forward")))]
+            probs = migration_problems(r, check) if check else []
+            if not probs and not a.rollback:
+                probs = planned_no_conversion_problems(r, plan, e.get("role"))
             if probs:
                 raise H.TransportError(f"{a.release}: " + "; ".join(probs) + " (ADR-0004)")
             direction = "rollback" if a.rollback else "forward"
             todo, skipped, nothing_sent = [], [], []
             try:
                 for m in migs:
-                    if a.rollback and (MI.last(plan, m, "forward") or {}).get("nothing_to_convert"):
+                    if a.rollback and MI.sent_nothing(MI.last(plan, m, "forward")):
                         nothing_sent.append(m)           # its run sent no data: nothing of it to roll back; the others still are
                         continue
                     if (not a.rollback and plan.get("status") == "planned"
                             and (MI.last(plan, m, "forward") or {}).get("status") == "migrated"
+                            and not MI.last(plan, m, "forward").get(NC.KEY)     # only read: checked again every time
                             and not MI.last(plan, m, "rollback")):  # a rolled-back folder is never skipped as done
                         skipped.append(m)            # done by an earlier run that stopped later: never sent twice
                         continue
@@ -3463,7 +3503,7 @@ def http_cmd(r: Path, a) -> int:
                     mg = MI.load(r, m, a.rollback)
                     todo.append(dict(mg, site_id=MI.target(e, plan["env"], mg["site"])))
                 if not todo and a.rollback:
-                    raise MI.MigrateError("nothing to roll back: every folder of the release is nothing-to-convert (it sent no data)")
+                    raise MI.MigrateError("nothing to roll back: no folder of the release sent data (nothing-to-convert or no_conversion)")
                 if not todo:                             # every folder migrated, none rolled back
                     raise MI.MigrateError(MI.state_problem(plan, skipped[0], False) + f" — next: pls apply {a.release}")
             except MI.MigrateError as ex:
@@ -3471,7 +3511,7 @@ def http_cmd(r: Path, a) -> int:
             for m in skipped:
                 print(f"{m}: already migrated by an earlier run — skipped, never sent twice")
             for m in nothing_sent:
-                print(f"{m}: nothing to convert — it sent no data, so it has nothing to roll back; skipped")
+                print(f"{m}: it sent no data (nothing to convert), so it has nothing to roll back; skipped")
             try:
                 eff = env_effects(r, e)
                 jobs = SE.declared_jobs(r)
@@ -3492,7 +3532,12 @@ def http_cmd(r: Path, a) -> int:
                 print(warning)
             what = ", ".join(f"read-only check that {t['site']} ({t['site_id']}) holds 0 records visible to this key"
                              if t.get("nothing_to_convert") else
+                             f"read-only check that backup/ of {t['dir']} equals the records of {t['site']} ({t['site_id']}) now; nothing "
+                             f"is sent. The folder says {t['design']} (G2 {t['approved_by']}) converts no value: {t['reason']}"
+                             if t.get(NC.KEY) else
                              f"{len(t['data'])} record(s) → {t['site']} ({t['site_id']}) keyed by {t['keys']}" for t in todo)
+            if a.yes and any(t.get(NC.KEY) for t in todo):   # not asked, so say what is claimed and by which design
+                print(what)
             confirmed = _confirm_write(r, "migrate", plan["env"], a.release, a.yes,
                                        f"{direction} migration of {a.release} in {plan['env']} ({conn['url']}): {what}")
             if not confirmed:
@@ -3510,6 +3555,8 @@ def http_cmd(r: Path, a) -> int:
                 entry.update(executed_by=LG.actor(r), confirmed=confirmed)    # how this run was confirmed (ADR-0024)
                 if t.get("nothing_to_convert"):          # apply and --rollback read this entry, not the folder
                     entry.update(nothing_to_convert=True)
+                if t.get(NC.KEY):
+                    entry.update({NC.KEY: True, **{k: t[k] for k in ("design", "approved_by", "reason")}})
                 wj(rel / "plan.json", plan)              # recorded before the call: a crash never looks like "not run"
                 if t.get("nothing_to_convert"):          # read-only: the site must hold no record now; nothing is sent
                     try:
@@ -3522,6 +3569,17 @@ def http_cmd(r: Path, a) -> int:
                                                                "prepare a real conversion (data) with its backup and dry run"})
                     except H.TransportError as ex:
                         res = {"status": "failed", "message": f"could not read the site to confirm it is empty: {ex}"}
+                elif t.get(NC.KEY):                      # read-only: the backup must be the site as it is now; nothing is sent
+                    try:
+                        live = c.backup_records(t["site_id"])
+                        why, name = NC.backup_problem(MI.folder(r, t["dir"]), t["site_id"], live)
+                        entry.update(records_read=live["count"], backup=name)
+                        res = ({"status": "failed", "message": f"{why} — take a new one (pls backup --env {plan['env']} --site {t['site']} "
+                                                               f"--out {t['dir']}/backup) and run pls migrate again"} if why else
+                               {"status": "migrated", "message": f"no conversion: backup/{name} equals the {live['count']} record(s) "
+                                                                 "visible to this key; nothing sent"})
+                    except H.TransportError as ex:
+                        res = {"status": "failed", "message": f"could not read the site to compare it with its backup: {ex}"}
                 else:
                     res = H.migrate(c, t["site_id"], t["keys"], t["data"])
                     LG.record_target(env=plan["env"], release=a.release, written=[t["site_id"]])
@@ -3529,7 +3587,8 @@ def http_cmd(r: Path, a) -> int:
                 wj(rel / "plan.json", plan)
                 print(f"{t['dir']}: {direction} {res['status']} ({res['message']})")
                 if res["status"] != "migrated":
-                    print(f"{a.release}: stopped — " + ("nothing changed (D18); fix the data and run again" if res["status"] == "failed"
+                    print(f"{a.release}: stopped — " + ("nothing was sent" if t.get(NC.KEY) else
+                                                        "nothing changed (D18); fix the data and run again" if res["status"] == "failed"
                                                         else "records may have changed: a person compares them with backup/"))
                     return 1
             print(f"{a.release}: {direction} migration done" + ("" if a.rollback else f" — next: pls apply {a.release}"))
@@ -3555,6 +3614,10 @@ def http_cmd(r: Path, a) -> int:
             if MI.pending(plan):                         # ADR-0004 order: backup → conversion → configuration
                 raise H.TransportError(f"{a.release}: migrations {MI.pending(plan)} have not run — pls migrate {a.release} first "
                                        "(ADR-0004: data is converted before the configuration changes)")
+            if any((MI.last(plan, m, "forward") or {}).get(NC.KEY) for m in MI.dirs(plan)):
+                probs = planned_no_conversion_problems(r, plan, e.get("role"))
+                if probs:
+                    raise H.TransportError(f"{a.release}: " + "; ".join(probs) + " (ADR-0004)")
             for s_ in plan["sites"]:                         # the plan's ids must be this env's own sites (ADR-0011)
                 conf = e["sites"].get(s_) or {}
                 if conf.get("id") != plan["per_site"][s_].get("site_id") or conf.get("shared_from") or \
@@ -3596,18 +3659,33 @@ def http_cmd(r: Path, a) -> int:
                                        f"{plan.get('classification')}" + (f"\n{warning}" if warning else ""))
             if not confirmed:
                 return 1
-            # A nothing-to-convert migration holds only while its site stays empty: read each such site again now, after
+            # A nothing-to-convert migration holds only while its site stays empty, a no_conversion one only while the
+            # backup is the site as it is: read each such site again now, after
             # the confirmation and right before the first write (ADR-0004). A record created after this read and
             # before updatesite is not caught: Pleasanter has no conditional write.
             for mig in MI.dirs(plan):
                 run = MI.last(plan, mig, "forward") or {}
-                if not run.get("nothing_to_convert"):
+                if not MI.sent_nothing(run):
                     continue
                 sid = (plan["per_site"].get(run.get("site")) or {}).get("site_id")
                 if sid is None:
                     raise H.TransportError(f"{a.release}: {mig} checked site {run.get('site')!r}, which is not in this release — "
                                            "nothing written; make a new release plan (ADR-0004)")
-                n = c.backup_records(sid)["count"]
+                live = c.backup_records(sid)
+                if run.get(NC.KEY):
+                    try:                             # the design may have been edited or rejected since migrate
+                        doc = MI.load(r, mig, False)
+                    except MI.MigrateError as ex:
+                        raise H.TransportError(f"{a.release}: {ex} — nothing written (ADR-0004)")
+                    if not doc.get(NC.KEY) or doc["site"] != run.get("site"):
+                        raise H.TransportError(f"{a.release}: {mig} is not the no_conversion folder pls migrate checked — nothing "
+                                               f"written; run pls migrate {a.release} again (ADR-0004)")
+                    why, _ = NC.backup_problem(MI.folder(r, mig), sid, live)
+                    if why:
+                        raise H.TransportError(f"{a.release}: {mig}: {why} — nothing written; take a new backup into the folder "
+                                               f"and run pls migrate {a.release} again (ADR-0004)")
+                    continue
+                n = live["count"]
                 if n:
                     raise H.TransportError(f"{a.release}: {mig} was migrated as nothing to convert, but {n} record(s) are visible "
                                            f"on {run['site']} now — nothing written; prepare a real conversion (data) with its "
@@ -5113,6 +5191,13 @@ def _main(argv=None) -> int:
                 for x in ntc:
                     print(f"MIGRATION {x}")
                 print("plan REFUSED: nothing-to-convert migration not allowed here (ADR-0004); no files written")
+                return 1
+            nc = no_conversion_problems(r, a.migration, {a.site} if cls["classification"] == "data-impacting" else set(),
+                                        e.get("role"))
+            if nc:
+                for x in nc:
+                    print(f"MIGRATION {x}")
+                print("plan REFUSED: no_conversion migration not allowed here (ADR-0004); no files written")
                 return 1
         refusal = live_only_in_git_refusal(a.site, git)
         if refusal:
